@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/haxelib
-          key: haxelib-android-arm64-v1
+          key: haxelib-android-arm64-v2
 
       - name: Haxe kütüphaneleri
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
@@ -59,12 +59,8 @@ jobs:
           haxelib run lime config ANDROID_NDK_ROOT $NDK
           haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
           haxelib run lime config ANDROID_SETUP true
-          # linc_luajit arm64 uyumsuzluğunu gidermek için toolchain'i güncelle
-          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
-          # linc_luajit arm64 uyumsuzluğunu gidermek için ek flag (eğer gerekiyorsa)
-          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>\n  <flag value="-fPIE"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
-          # Vorbis hatasını düzeltmek için -fPIC flag'ini ekle (tüm kütüphaneler için)
-          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>\n  <flag value="-fPIE"/>\n  <flag value="-fPIC"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
+          # Vorbis ve linc_luajit arm64 hatasını düzeltmek için -fPIC ve -fcommon flag'lerini ekle
+          sed -i 's|<flag value="-fpic"/>|<flag value="-fPIC"/>\n  <flag value="-fcommon"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
           # Lime rebuild komutuna -Dvorbis-pic ekle
           haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
