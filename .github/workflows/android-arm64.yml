@@ -44,9 +44,9 @@ jobs:
           haxelib install flixel-addons 3.3.2
           haxelib install flixel-ui
           haxelib install tjson 1.4.0
+          # linc_luajit arm64 uyumsuzluğunu gidermek için build.sh ile yeniden derleme ekle
           haxelib git linc_luajit https://github.com/superpowers04/linc_luajit
-          haxelib git hscript-iris https://github.com/crowplexus/hscript-iris
-          haxelib git flxanimate https://github.com/Dot-Stuff/flxanimate
+          cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           haxelib install hxcpp-debug-server || true
 
       - name: LuaJIT kontrol
@@ -66,11 +66,19 @@ jobs:
           haxelib run lime config ANDROID_NDK_ROOT $NDK
           haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
           haxelib run lime config ANDROID_SETUP true
+          # linc_luajit arm64 uyumsuzluğunu gidermek için toolchain'i güncelle
           sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
-          haxelib run lime rebuild android -arm64
+          # linc_luajit arm64 uyumsuzluğunu gidermek için ek flag (eğer gerekiyorsa)
+          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>\n  <flag value="-fPIE"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
+          # Vorbis hatasını düzeltmek için -fPIC flag'ini ekle (tüm kütüphaneler için)
+          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>\n  <flag value="-fPIE"/>\n  <flag value="-fPIC"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
+          # Lime rebuild komutuna -Dvorbis-pic ekle
+          haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
       - name: APK derle
-        run: haxelib run lime build android -arm64 -release -DHXCPP_ARM64
+        run: |
+          set -x
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || exit 1
 
       - uses: actions/upload-artifact@v4
         with:
