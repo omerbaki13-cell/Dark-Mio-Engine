@@ -2,7 +2,7 @@ name: Android Build (arm64)
 on:
   workflow_dispatch:
   push:
-    branches: [main, "arena/be2313e8-dark-mio-engine"]
+    branches: [main, "arena/be2313e8-dark-mio-engine", "arena/73dee31e-dark-mio-engine"]
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
           path: ~/haxelib
           key: haxelib-android-arm64-v1
 
-      - name: Haxe kütüphaneleri
+      - name: Haxe kütüphaneleri (Cat Düzeltme)
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
           haxelib setup ~/haxelib
@@ -44,19 +44,12 @@ jobs:
           haxelib install flixel-addons 3.3.2
           haxelib install flixel-ui
           haxelib install tjson 1.4.0
-          # linc_luajit arm64 uyumsuzluğunu gidermek için build.sh ile yeniden derleme ekle
+          # linc_luajit arm64 uyumsuzluğunu gidermek için build.sh ile yeniden derleme
           haxelib git linc_luajit https://github.com/superpowers04/linc_luajit
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           haxelib install hxcpp-debug-server || true
 
-      - name: LuaJIT kontrol
-        run: |
-          ls ~/haxelib/linc_luajit/git/ || true
-          ls ~/haxelib/linc_luajit/git/lib/lua/lib/Android/ || true
-          find ~/haxelib/linc_luajit/git -name "*.xml" | head
-          for f in $(find ~/haxelib/linc_luajit/git -name "*.xml" | head -3); do echo "=== $f"; cat "$f"; done
-
-      - name: Lime ve Android ayarı
+      - name: Cat Düzeltme (Toolchain ve Lime)
         run: |
           cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml
           haxelib run lime setup -y
@@ -66,16 +59,24 @@ jobs:
           haxelib run lime config ANDROID_NDK_ROOT $NDK
           haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
           haxelib run lime config ANDROID_SETUP true
-          # linc_luajit arm64 uyumsuzluğunu gidermek için toolchain'i güncelle
-          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
-          # linc_luajit arm64 uyumsuzluğunu gidermek için ek flag (eğer gerekiyorsa)
-          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>\n  <flag value="-fPIE"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
-          # Vorbis hatasını düzeltmek için -fPIC flag'ini ekle (tüm kütüphaneler için)
-          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>\n  <flag value="-fPIE"/>\n  <flag value="-fPIC"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
-          # Lime rebuild komutuna -Dvorbis-pic ekle
+          # Toolchain güncelleme
+          TOOLCHAIN=~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
+          mkdir -p $(dirname "$TOOLCHAIN")
+          if [ -f "$TOOLCHAIN" ]; then
+            sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>\n  <flag value="-fPIE"/>\n  <flag value="-fPIC"/>|' "$TOOLCHAIN"
+          else
+            echo '<?xml version="1.0" encoding="UTF-8"?>
+<compiler>
+  <flag value="-fpic"/>
+  <flag value="-fcommon"/>
+  <flag value="-fPIE"/>
+  <flag value="-fPIC"/>
+</compiler>' > "$TOOLCHAIN"
+          fi
+          # Lime rebuild (Vorbis hatası için -Dvorbis-pic)
           haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
-      - name: APK derle
+      - name: APK derle (Cat)
         run: |
           set -x
           haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || exit 1
