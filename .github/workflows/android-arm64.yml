@@ -63,6 +63,11 @@ jobs:
           haxelib run lime config ANDROID_SETUP true
           # Vorbis ve linc_luajit arm64 hatasını düzeltmek için -fPIC ve -fcommon flag'lerini ekle
           sed -i 's|<flag value="-fpic"/>|<flag value="-fPIC"/>\n  <flag value="-fcommon"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
+          # linc_luajit arm64 uyumsuzluğunu gidermek için NDK ile yeniden derle
+          export ANDROID_NDK_ROOT=$NDK
+          export NDK_ROOT=$NDK
+          cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
+          if [ -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ]; then cp -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-v7.a; fi
           # Lime rebuild komutuna -Dvorbis-pic ekle
           haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
