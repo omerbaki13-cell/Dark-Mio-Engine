@@ -74,7 +74,7 @@ jobs:
       - name: APK derle
         run: |
           set -x
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || exit 1
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (cat export/release/android/bin/app/src/main/AndroidManifest.xml || true; exit 1)
 
       - uses: actions/upload-artifact@v4
         with:
