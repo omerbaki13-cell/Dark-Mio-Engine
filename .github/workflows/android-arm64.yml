@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/haxelib
-          key: haxelib-android-arm64-v2
+          key: haxelib-android-arm64-v3
 
       - name: Haxe kütüphaneleri
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
@@ -44,6 +44,8 @@ jobs:
           haxelib install flixel-addons 3.3.2
           haxelib install flixel-ui
           haxelib install tjson 1.4.0
+          haxelib install hscript-iris
+          haxelib install flxanimate
           # linc_luajit arm64 uyumsuzluğunu gidermek için build.sh ile yeniden derleme
           haxelib git linc_luajit https://github.com/superpowers04/linc_luajit
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
