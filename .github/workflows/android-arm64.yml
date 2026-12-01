@@ -69,13 +69,15 @@ jobs:
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           if [ -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ]; then cp -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-v7.a; fi
           # AndroidManifest.xml şablonlarındaki geçersiz if="lime &ge; 8.2.0" ifadesini temizle
-          find ~/haxelib/lime -name "AndroidManifest.xml" -exec sed -i 's|if="[^"]*&ge;[^"]*"||g' {} + || true
+          find ~/haxelib -name "AndroidManifest.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
           # Lime rebuild komutuna -Dvorbis-pic ekle
           haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
       - name: APK derle
         run: |
           set -x
+          haxelib run lime update android -arm64 -release -DHXCPP_ARM64
+          sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true
           haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (cat export/release/android/bin/app/src/main/AndroidManifest.xml || true; exit 1)
 
       - uses: actions/upload-artifact@v4
