@@ -68,8 +68,8 @@ jobs:
           export NDK_ROOT=$NDK
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           if [ -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ]; then cp -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-v7.a; fi
-          # AndroidManifest.xml şablonlarındaki geçersiz if="lime &ge; 8.2.0" ifadesini temizle
-          find ~/haxelib -name "AndroidManifest.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
+          # Tüm haxelib XML şablonlarındaki geçersiz if="lime &ge; 8.2.0" ifadesini temizle
+          find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
           # Lime rebuild komutuna -Dvorbis-pic ekle
           haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
