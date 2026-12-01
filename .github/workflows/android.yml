@@ -1,8 +1,11 @@
-name: Android Build (all)
+name: Android Build (Universal)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "arena/a81d6141-dark-mio-engine"]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -21,34 +24,63 @@ jobs:
         with:
           haxe-version: 4.3.6
 
+      - name: Haxelib önbelleği
+        id: cache-haxelib
+        uses: actions/cache@v4
+        with:
+          path: ~/haxelib
+          key: haxelib-android-universal-v1
+
       - name: Haxe kütüphaneleri
+        if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
           haxelib setup ~/haxelib
           haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp
-          haxelib git lime https://github.com/openfl/lime
           haxelib install format
           haxelib install hxp
+          haxelib git lime https://github.com/kittycathy233/lime
+          haxelib install openfl
+          haxelib install flixel 5.8.0
+          haxelib install flixel-addons 3.3.2
+          haxelib install flixel-ui
+          haxelib install tjson 1.4.0
+          haxelib install hscript-iris
+          haxelib install flxanimate
+          haxelib git linc_luajit https://github.com/superpowers04/linc_luajit
           haxelib install hxcpp-debug-server || true
-          # buraya projenin kendi kütüphanelerini ekle:
-          # haxelib install flixel
-          # haxelib git linc_luajit https://github.com/...
 
       - name: Lime ve Android ayarı
         run: |
           cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml
           haxelib run lime setup -y
-          NDK=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;25.2.9519653" >/dev/null
+          NDK=$ANDROID_HOME/ndk/25.2.9519653
           haxelib run lime config ANDROID_SDK $ANDROID_HOME
           haxelib run lime config ANDROID_NDK_ROOT $NDK
           haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
           haxelib run lime config ANDROID_SETUP true
-          sed -i 's|<flag value="-fpic"/>|<flag value="-fpic"/>\n  <flag value="-fcommon"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
-          haxelib run lime rebuild android
+          sed -i 's|<flag value="-fpic"/>|<flag value="-fPIC"/>\n  <flag value="-fcommon"/>|' ~/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml
+          export ANDROID_NDK_ROOT=$NDK
+          export NDK_ROOT=$NDK
+          cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
+          if [ -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ]; then cp -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-v7.a; fi
+          find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
+          haxelib run lime rebuild android -Dvorbis-pic
 
       - name: APK derle
-        run: haxelib run lime build android -release
+        run: |
+          set -x
+          haxelib run lime build android -release || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Mio-Engine-apk
+          name: Mio-Engine-universal-apk
           path: export/release/android/bin/app/build/outputs/apk/**/*.apk
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(find export -name "*.apk" | head -1)
+          gh release delete android-latest --cleanup-tag -y || true
+          gh release create android-latest "$APK" --title "universal android build" --notes "universal android build"
