@@ -28,8 +28,12 @@ import sys.thread.Thread;
 class MatchRecords
 {
 	// ---------------- SUPABASE AYARLARI ----------------
-	public static var SUPABASE_URL:String = 'https://YOUR_PROJECT.supabase.co';
-	public static var SUPABASE_ANON_KEY:String = '';
+	public static var DEFAULT_SUPABASE_URL:String = 'https://wqpzmngnzeeqhbgojqpm.supabase.co';
+	public static var DEFAULT_SUPABASE_ANON_KEY:String = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxcHptbmduemVlcWhiZ29qcXBtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4Mzg0MjEsImV4cCI6MjEwODQxNDQyMX0.hf5PIv000VZEyWvX6F6-X1qU2Uc8_SnQcpUUDhkTRSk';
+	public static var LEGACY_DEAD_SUPABASE_HOST:String = 'ttippvdvkaggrkbueztn.supabase.co';
+
+	public static var SUPABASE_URL:String = DEFAULT_SUPABASE_URL;
+	public static var SUPABASE_ANON_KEY:String = DEFAULT_SUPABASE_ANON_KEY;
 	public static var SUPABASE_TABLE:String = 'match_records';
 
 	// true  -> aynı şarkı + zorluk için ömür boyu tek puan  (puan bir daha gelmez!)
@@ -177,6 +181,9 @@ class MatchRecords
 
 		#if sys
 		try { dirs.push(StorageUtil.getStorageDirectory()); } catch(e:Dynamic) {}
+		#if android
+		try { dirs.push(StorageUtil.getExternalStorageDirectory()); } catch(e:Dynamic) {}
+		#end
 		#end
 
 		// Tekrarları temizle + sonuna / ekle
@@ -231,6 +238,7 @@ class MatchRecords
 			files.push(dir + 'supabase.json');
 			files.push(dir + 'mods/supabase.json');
 			files.push(dir + 'example_mods/supabase.json');
+			files.push(dir + 'assets/shared/data/supabase.json');
 
 			// mods/ ve example_mods/ alt klasörleri
 			for(sub in ['mods/', 'example_mods/'])
@@ -282,7 +290,31 @@ class MatchRecords
 					continue;
 				}
 
-				SUPABASE_URL = normalizeUrl(readUrl);
+				var normalizedUrl:String = normalizeUrl(readUrl);
+				if(normalizedUrl.indexOf(LEGACY_DEAD_SUPABASE_HOST) != -1 || normalizedUrl.indexOf('YOUR_PROJECT') != -1)
+				{
+					// Eski/silinmis veya ornek Supabase adresi cihazin mods klasorunde kalmissa guncel projeye gec
+					SUPABASE_URL = DEFAULT_SUPABASE_URL;
+					SUPABASE_ANON_KEY = DEFAULT_SUPABASE_ANON_KEY;
+					SUPABASE_TABLE = normalizeTable(readTable);
+					if(cfg.once_per_song != null) oncePerSong = cfg.once_per_song == true;
+					try
+					{
+						sys.io.File.saveContent(file, Json.stringify({
+							url: DEFAULT_SUPABASE_URL,
+							anon_key: DEFAULT_SUPABASE_ANON_KEY,
+							table: SUPABASE_TABLE,
+							once_per_song: oncePerSong
+						}, null, '\t'));
+					}
+					catch(e:Dynamic) {}
+					configPath = file + ' (guncellendi)';
+					configError = null;
+					trace('MatchRecords: eski ayar guncellendi -> ' + file + ' (' + SUPABASE_URL + ')');
+					return;
+				}
+
+				SUPABASE_URL = normalizedUrl;
 				SUPABASE_ANON_KEY = readKey.trim();
 				SUPABASE_TABLE = normalizeTable(readTable);
 				if(cfg.once_per_song != null) oncePerSong = cfg.once_per_song == true;
@@ -297,6 +329,14 @@ class MatchRecords
 				configError = 'Ayar okunamadı: ' + file + ' -> ' + e;
 				trace(configError);
 			}
+		}
+
+		// Dosya bulunamadiysa bile gomulu varsayilan Supabase projesi hazirdir
+		if(isSupabaseConfigured())
+		{
+			configPath = 'gomulu-ayar';
+			configError = null;
+			return;
 		}
 
 		if(configError == null)

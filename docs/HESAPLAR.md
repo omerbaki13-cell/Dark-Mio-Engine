@@ -3,34 +3,52 @@
 Oyun cihazda **en fazla 4 hesap** saklar. Hesaplar arasında şifre girmeden geçiş
 yapılır ve **her hesabın puanı ayrıdır**.
 
-## Ekran
+## Ekran akışı
 
-Ana menüde sağ üstteki kullanıcı adına tıkla → **HESAPLAR** ekranı:
+1. Ana menüde sağ üstteki kullanıcı adına tıkla → **HESABIM** ekranı açılır:
 
 ```
-              HESAPLAR
-     Hesap sec veya yeni hesap ekle
+              HESABIM
+      Older_Bujo  (aktif hesap)
 
-              PUAN: 47
+              PUAN: 50
 
- > Older12166   47 P  (aktif)      <- dokun: puanı yenile
-   mio          25 P               <- dokun: bu hesaba geç
-   + Giris yap                     <- dokun: yeni hesap ekle
-   + Giris yap
+        [ HESAPLAR (1/4) ]
+       [ + YENI HESAP EKLE ]
 
            PUANI YENILE
              Cikis Yap
              Geri Don
 ```
 
+2. **`HESAPLAR`** düğmesine basınca **HESAPLAR** bölümü açılır; kayıtlı hesapların
+   tamamı burada listelenir, hesap ekleme ve hesaplar arası geçiş buradan yapılır:
+
+```
+              HESAPLAR
+   Hesap sec, degistir veya yeni hesap ekle
+              PUAN: 50
+
+  ┌─ KAYITLI HESAPLAR (2/4) ──────────────┐
+  │ > Older_Bujo   50 P  (aktif)          │
+  │   mio          25 P  [gec]            │
+  │   + Yeni hesap ekle                   │
+  │   + Yeni hesap ekle                   │
+  └───────────────────────────────────────┘
+
+           PUANI YENILE
+      Aktif Hesaptan Cikis Yap
+           Hesabima Don
+```
+
 - **Dolu satır** = cihazda kayıtlı hesap. Dokununca o hesaba geçilir; puan o
   hesabın kendi puanıdır.
-- **`+ Giris yap`** = boş slot. Dokununca giriş/kayıt formu açılır; giriş
-  başarılı olunca hesap listeye eklenir ve aktif olur.
+- **`+ Yeni hesap ekle`** = boş slot. Dokununca giriş/kayıt formu açılır; giriş
+  başarılı olunca hesap **Hesaplar bölümüne** eklenir ve aktif olur.
 - **PUANI YENİLE** = aktif hesabın puanını sunucuyla eşitler (aşağıya bak).
 - **Çıkış Yap** = aktif hesabı listeden çıkarır. Puanı silinmez: sunucuya
   yazılır, tekrar giriş yapınca geri gelir.
-- **Geri Don** = ana menü.
+- **Hesabıma Dön / Geri Dön** = aktif hesap özeti ve ana menü.
 
 ## Puan yenileme
 
@@ -59,17 +77,32 @@ gönderilir, böylece puanlar hiçbir hesapta kaybolmaz.
 | `removeAccount(name)` | hesabı listeden çıkar (puanı sunucuda kalır) |
 | `points` / `addPoints()` | **sadece aktif hesaba** yazar |
 
+`source/states/LoginState.hx`
+
+- `LoginViewMode`: `PROFILE` (aktif hesap özeti + `HESAPLAR` düğmesi), `ACCOUNTS`
+  (kayıtlı hesaplar kutusu + geçiş / ekleme), `FORM` (giriş / kayıt).
+
 `source/backend/MatchRecords.hx`
 
-- `awardedTotal()` artık **hesap başına** (`awardedByUser`). Eskiden global tek
-  toplam tutuluyordu; bu yüzden hesap değiştirince puan diğer hesaba sızıyor ve
-  "hesabı değiştirdim puan aynı" hatası oluşuyordu.
-- Eski (global) toplam, ilk açılışta aktif kullanıcıya bir kez taşınır.
+- `awardedTotal()` **hesap başına** (`awardedByUser`).
+- Varsayılan Supabase adresi aktif projeye (`wqpzmngnzeeqhbgojqpm.supabase.co`)
+  bağlıdır; cihazın `mods/supabase.json` dosyasında eski/silinmiş proje adresi
+  kalmışsa açılışta otomatik güncellenir.
 
-## Sunucu uçları
+## Sunucu uçları ve Admin Bildirimleri
 
 | Metot | Yol | Açıklama |
 | --- | --- | --- |
-| `GET` | `/profile/:id` | kullanıcı + puan + istatistik (salt okuma) |
+| `GET` | `/profile/:id` | kullanıcı + puan + istatistik + son bildirimler |
 | `GET` | `/profile?username=` | aynı; eski `user_id` taşıyan istemciler için |
+| `GET` | `/notifications` | `?username=...&since_id=...` oyuncuya gelen admin bildirimleri |
 | `POST` | `/sync` | `{user_id, points}` — sadece yukarı yazar |
+| `POST` | `/points` | `{user_id, amount, reason}` — puan ekle/düşür (`amount: 0` + `reason` ile sadece mesaj bildirimi) |
+| `POST` | `/admin/message` | `{user_id, message}` — puan değiştirmeden oyuncuya mesaj bildirimi gönderir |
+
+### Oyun içi bildirim kutusu (`AdminNotifications.hx` + `AdminNotificationPopup.hx`)
+
+- Admin panelinden (`server/web/admin.html`) oyuncuya:
+  - **Puan gönderildiğinde**: oyun içinde ekranın üst kısmında **`ADMIN GONDERDI`**, gelen puan miktarı (`+N PUAN EKLENDI!`) ve admin mesaj yazdıysa **`Mesaj: ...`** satırı görünür; oyuncunun puanı otomatik güncellenir.
+  - **Puan eklemeden sadece mesaj gönderildiğinde** (`Mesaj Bildirimi Gönder` düğmesi veya `0` puan + mesaj): **`ADMIN BILDIRIMI`** başlığıyla mesaj doğrudan oyuncunun ekranında görünür.
+- Bildirimler hem Supabase `public.player_notifications` görünümünden hem de sunucu `/profile` yanıtından okunur; görülen bildirim ID'leri hesap başına `mio_notifications` kaydında tutulur.

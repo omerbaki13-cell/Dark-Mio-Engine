@@ -9,638 +9,902 @@ import backend.UserSession;
 import sys.thread.Thread;
 import flixel.FlxObject;
 
-class LoginState extends MusicBeatState
+enum LoginViewMode
 {
-// Hesap sunucusu (puan / liderlik / yonetim). PlayState'teki skor gonderimi de
-// bu adresi kullanir; tek yerden degistirmek icin public.
-public static var SERVER_URL:String = "https://dark-mio-engine.onrender.com";
-
-var usernameInput:TextField;
-var passwordInput:TextField;
-var statusText:FlxText;
-var isRegisterMode:Bool = false;
-var isLoading:Bool = false;
-var hasPendingResult:Bool = false;
-var pendingResultOk:Bool = false;
-var pendingResultText:String = null;
-var pendingResultErr:String = null;
-		var logoutMode:Bool = false;
-		var logoutYesText:FlxText;
-		var logoutNoText:FlxText;
-
-		// Coklu hesap: hesap listesi ekrani
-		var wantLoginForm:Bool = false;   // true -> hesap listesi yerine giris formu
-		var accountRows:Array<FlxText> = [];
-		var cardX:Float = 0;
-		var cardY:Float = 0;
-		var cardW:Int = 600;
-
-		// "PUANI YENILE": sunucudaki puanla yerel puanı eşitler
-		var pointsText:FlxText;
-		var refreshText:FlxText;
-		var hasRefreshResult:Bool = false;
-		var refreshResultOk:Bool = false;
-		var refreshResultPoints:Int = 0;
-		var refreshResultPushed:Int = 0;
-		var refreshResultErr:String = null;
-		var refreshWasAuto:Bool = false;
-		var isRefreshing:Bool = false;
-
-var loginButton:FlxText;
-var loginBtnBg:FlxSprite;
-var switchModeText:FlxText;
-var skipText:FlxText;
-var titleText:FlxText;
-var subText:FlxText;
-var userLabel:FlxText;
-var passLabel:FlxText;
-
-public function new(?forceLoginForm:Bool = false)
-{
-super();
-wantLoginForm = forceLoginForm;
+	FORM;     // Giris / Kayit formu
+	PROFILE;  // Isme tiklayinca acilan aktif hesap ozeti ("HESABIM" + HESAPLAR butonu)
+	ACCOUNTS; // "HESAPLAR" bolumu (kayitli hesaplar listesi + hesap ekle/degistir/cikar)
 }
 
-override function create()
+class LoginState extends MusicBeatState
 {
-super.create();
-persistentUpdate = persistentDraw = true;
+	// Hesap sunucusu (puan / liderlik / yonetim). PlayState'teki skor gonderimi de
+	// bu adresi kullanir; tek yerden degistirmek icin public.
+	public static var SERVER_URL:String = "https://dark-mio-engine.onrender.com";
 
-var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
-add(bg);
+	var usernameInput:TextField;
+	var passwordInput:TextField;
+	var statusText:FlxText;
+	var isRegisterMode:Bool = false;
+	var isLoading:Bool = false;
+	var hasPendingResult:Bool = false;
+	var pendingResultOk:Bool = false;
+	var pendingResultText:String = null;
+	var pendingResultErr:String = null;
 
-var cardH:Int = 620;
-cardW = 600;
-cardX = (FlxG.width - cardW) / 2;
-cardY = (FlxG.height - cardH) / 2;
+	var viewMode:LoginViewMode = FORM;
+	var wantLoginForm:Bool = false;
+	var wantAccountsList:Bool = false;
 
-var card:FlxSprite = new FlxSprite(cardX, cardY).makeGraphic(cardW, cardH, FlxColor.fromRGB(30, 20, 45));
-add(card);
+	var cardX:Float = 0;
+	var cardY:Float = 0;
+	var cardW:Int = 600;
+	var cardH:Int = 620;
 
-titleText = new FlxText(cardX, cardY + 30, cardW, "GIRIS YAPIN", 40);
-titleText.setFormat(Paths.font("vcr.ttf"), 40, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-add(titleText);
+	// Giris / Kayit form elemanlari
+	var loginButton:FlxText;
+	var loginBtnBg:FlxSprite;
+	var switchModeText:FlxText;
+	var skipText:FlxText;
+	var titleText:FlxText;
+	var subText:FlxText;
+	var userLabel:FlxText;
+	var passLabel:FlxText;
 
-subText = new FlxText(cardX, cardY + 85, cardW, "Hesabina baglan", 20);
-subText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.GRAY, CENTER);
-add(subText);
+	// Profil & Hesaplar bolumu elemanlari
+	var pointsText:FlxText;
+	var accountsBtnBg:FlxSprite;
+	var accountsBtnText:FlxText;
+	var addAccountBtnBg:FlxSprite;
+	var addAccountBtnText:FlxText;
+	var sectionBoxBg:FlxSprite;
+	var sectionHeaderText:FlxText;
+	var lastAdminNoteText:FlxText;
+	var lastObservedPoints:Int = -1;
+	var lastObservedSummary:String = "";
+	var accountRowBgs:Array<FlxSprite> = [];
+	var accountRows:Array<FlxText> = [];
+	var refreshText:FlxText;
+	var logoutYesText:FlxText;
 
-userLabel = new FlxText(cardX + 50, cardY + 140, 500, "KULLANICI ADI", 16);
-userLabel.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT);
-add(userLabel);
+	// "PUANI YENILE": sunucudaki puanla yerel puani esitler
+	var hasRefreshResult:Bool = false;
+	var refreshResultOk:Bool = false;
+	var refreshResultPoints:Int = 0;
+	var refreshResultPushed:Int = 0;
+	var refreshResultErr:String = null;
+	var refreshPendingProfile:Dynamic = null;
+	var refreshPendingUser:String = null;
+	var refreshWasAuto:Bool = false;
+	var isRefreshing:Bool = false;
 
-usernameInput = new TextField();
-usernameInput.type = TextFieldType.INPUT;
-		usernameInput.x = ((openfl.Lib.current.stage.stageWidth - 1280 * (openfl.Lib.current.stage.stageHeight / 720)) / 2) + (cardX + 50) * (openfl.Lib.current.stage.stageHeight / 720);
+	public function new(?forceLoginForm:Bool = false, ?openAccountsSection:Bool = false)
+	{
+		super();
+		wantLoginForm = forceLoginForm == true;
+		wantAccountsList = openAccountsSection == true;
+	}
+
+	override function create()
+	{
+		super.create();
+		persistentUpdate = persistentDraw = true;
+
+		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		add(bg);
+
+		cardW = 600;
+		cardH = 620;
+		cardX = (FlxG.width - cardW) / 2;
+		cardY = (FlxG.height - cardH) / 2;
+
+		var card:FlxSprite = new FlxSprite(cardX, cardY).makeGraphic(cardW, cardH, FlxColor.fromRGB(30, 20, 45));
+		add(card);
+
+		titleText = new FlxText(cardX, cardY + 26, cardW, "GIRIS YAPIN", 40);
+		titleText.setFormat(Paths.font("vcr.ttf"), 40, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(titleText);
+
+		subText = new FlxText(cardX, cardY + 78, cardW, "Hesabina baglan", 20);
+		subText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.GRAY, CENTER);
+		add(subText);
+
+		// --- Giris / Kayit formu ---
+		userLabel = new FlxText(cardX + 50, cardY + 140, 500, "KULLANICI ADI", 16);
+		userLabel.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT);
+		add(userLabel);
+
+		usernameInput = new TextField();
+		usernameInput.type = TextFieldType.INPUT;
+		usernameInput.x = ((openfl.Lib.current.stage.stageWidth - 1280 * (openfl.Lib.current.stage.stageHeight / 720)) / 2)
+			+ (cardX + 50) * (openfl.Lib.current.stage.stageHeight / 720);
 		usernameInput.scaleX = (openfl.Lib.current.stage.stageHeight / 720);
 		usernameInput.scaleY = (openfl.Lib.current.stage.stageHeight / 720);
 		usernameInput.y = 0.0 + (cardY + 165) * (openfl.Lib.current.stage.stageHeight / 720);
-usernameInput.width = 500;
-usernameInput.height = 40;
-usernameInput.background = true;
-usernameInput.backgroundColor = 0x323041;
-usernameInput.textColor = 0xFFFFFF;
-usernameInput.defaultTextFormat = new TextFormat(null, 20, 0xFFFFFF);
-FlxG.stage.addChild(usernameInput);
+		usernameInput.width = 500;
+		usernameInput.height = 40;
+		usernameInput.background = true;
+		usernameInput.backgroundColor = 0x323041;
+		usernameInput.textColor = 0xFFFFFF;
+		usernameInput.defaultTextFormat = new TextFormat(null, 20, 0xFFFFFF);
+		FlxG.stage.addChild(usernameInput);
 
-passLabel = new FlxText(cardX + 50, cardY + 220, 500, "SIFRE", 16);
-passLabel.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT);
-add(passLabel);
+		passLabel = new FlxText(cardX + 50, cardY + 220, 500, "SIFRE", 16);
+		passLabel.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT);
+		add(passLabel);
 
-
-loginButton = new FlxText(cardX + 50, cardY + 328, 500, "GIRIS YAP", 28);
-loginButton.setFormat(Paths.font("vcr.ttf"), 28, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-add(loginButton);
-
-statusText = new FlxText(cardX, cardY + 390, cardW, "", 18);
-statusText.setFormat(Paths.font("vcr.ttf"), 18, FlxColor.RED, CENTER);
-add(statusText);
-
-switchModeText = new FlxText(cardX, cardY + 440, cardW, "Hesabin yok mu? Kayit ol", 20);
-switchModeText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.fromRGB(180, 130, 255), CENTER);
-add(switchModeText);
-
-skipText = new FlxText(cardX, cardY + 490, cardW, "Atla", 20);
-// Kayitli hesap varsa buradan hesap listesine donulebilir
-if(backend.UserSession.accountCount() > 0) skipText.text = "Hesaplar";
-skipText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.GRAY, CENTER);
-add(skipText);
-
-
-passwordInput = new TextField();
-passwordInput.type = TextFieldType.INPUT;
-passwordInput.displayAsPassword = true;
-		passwordInput.x = ((openfl.Lib.current.stage.stageWidth - 1280 * (openfl.Lib.current.stage.stageHeight / 720)) / 2) + (cardX + 50) * (openfl.Lib.current.stage.stageHeight / 720);
+		passwordInput = new TextField();
+		passwordInput.type = TextFieldType.INPUT;
+		passwordInput.displayAsPassword = true;
+		passwordInput.x = ((openfl.Lib.current.stage.stageWidth - 1280 * (openfl.Lib.current.stage.stageHeight / 720)) / 2)
+			+ (cardX + 50) * (openfl.Lib.current.stage.stageHeight / 720);
 		passwordInput.scaleX = (openfl.Lib.current.stage.stageHeight / 720);
 		passwordInput.scaleY = (openfl.Lib.current.stage.stageHeight / 720);
 		passwordInput.y = 0.0 + (cardY + 245) * (openfl.Lib.current.stage.stageHeight / 720);
-passwordInput.width = 500;
-passwordInput.height = 40;
-passwordInput.background = true;
-passwordInput.backgroundColor = 0x323041;
-passwordInput.textColor = 0xFFFFFF;
-passwordInput.defaultTextFormat = new TextFormat(null, 20, 0xFFFFFF);
-FlxG.stage.addChild(passwordInput);
+		passwordInput.width = 500;
+		passwordInput.height = 40;
+		passwordInput.background = true;
+		passwordInput.backgroundColor = 0x323041;
+		passwordInput.textColor = 0xFFFFFF;
+		passwordInput.defaultTextFormat = new TextFormat(null, 20, 0xFFFFFF);
+		FlxG.stage.addChild(passwordInput);
 
-loginBtnBg = new FlxSprite(cardX + 50, cardY + 310).makeGraphic(500, 60, FlxColor.fromRGB(120, 80, 200));
-add(loginBtnBg);
+		loginBtnBg = new FlxSprite(cardX + 50, cardY + 310).makeGraphic(500, 58, FlxColor.fromRGB(120, 80, 200));
+		add(loginBtnBg);
 
-// Cihazda kayitli hesap varsa (giris yapilmamis olsa bile) hesap listesi gosterilir.
-if(!wantLoginForm && (backend.UserSession.isLoggedIn || backend.UserSession.accountCount() > 0))
-{
-logoutMode = true;
-titleText.text = "HESAPLAR";
-subText.text = "Hesap sec veya yeni hesap ekle";
-usernameInput.visible = false;
-passwordInput.visible = false;
-userLabel.visible = false;
-passLabel.visible = false;
-loginBtnBg.visible = false;
-loginButton.visible = false;
-switchModeText.visible = false;
-skipText.text = "Geri Don";
-skipText.y = cardY + 525;
+		loginButton = new FlxText(cardX + 50, cardY + 325, 500, "GIRIS YAP", 28);
+		loginButton.setFormat(Paths.font("vcr.ttf"), 28, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(loginButton);
 
-// Aktif hesabin toplam puani (hesap degisince burasi da degisir)
-pointsText = new FlxText(cardX, cardY + 118, cardW, "", 30);
-pointsText.setFormat(Paths.font("vcr.ttf"), 30, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-add(pointsText);
+		switchModeText = new FlxText(cardX, cardY + 440, cardW, "Hesabin yok mu? Kayit ol", 20);
+		switchModeText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.fromRGB(180, 130, 255), CENTER);
+		add(switchModeText);
 
-// Hesap listesi (en fazla 4) — renderAccounts() doldurur
-refreshText = new FlxText(cardX, cardY + 420, cardW, "PUANI YENILE", 24);
-refreshText.setFormat(Paths.font("vcr.ttf"), 24, 0xFF9B6DFF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-add(refreshText);
+		// --- Profil & Hesaplar bolumu ortak elemanlari ---
+		pointsText = new FlxText(cardX, cardY + 122, cardW, "", 30);
+		pointsText.setFormat(Paths.font("vcr.ttf"), 30, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(pointsText);
 
-logoutYesText = new FlxText(cardX, cardY + 472, cardW, "Cikis Yap", 24);
-logoutYesText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.RED, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-add(logoutYesText);
+		// Profil ekraninda "HESAPLAR" bolumunu acan ana buton
+		accountsBtnBg = new FlxSprite(cardX + 70, cardY + 205).makeGraphic(460, 58, FlxColor.fromRGB(120, 80, 200));
+		add(accountsBtnBg);
 
-renderAccounts();
+		accountsBtnText = new FlxText(cardX + 70, cardY + 220, 460, "HESAPLAR", 26);
+		accountsBtnText.setFormat(Paths.font("vcr.ttf"), 26, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(accountsBtnText);
 
-// Ekran acilirken bir kez sessizce esitle; dugme ile istenirse tekrar denenir.
-if(backend.UserSession.isLoggedIn) doRefreshPoints(true);
-}
+		// Profil ekraninda dogrudan yeni hesap ekleme butonu
+		addAccountBtnBg = new FlxSprite(cardX + 70, cardY + 280).makeGraphic(460, 48, FlxColor.fromRGB(52, 36, 78));
+		add(addAccountBtnBg);
 
-}
+		addAccountBtnText = new FlxText(cardX + 70, cardY + 292, 460, "+ YENI HESAP EKLE", 21);
+		addAccountBtnText.setFormat(Paths.font("vcr.ttf"), 21, 0xFF9B6DFF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(addAccountBtnText);
 
-override function destroy()
-{
-for(r in accountRows)
-{
-if(r != null)
-{
-remove(r, true);
-r.destroy();
-}
-}
-accountRows = [];
+		lastAdminNoteText = new FlxText(cardX + 35, cardY + 340, cardW - 70, "", 16);
+		lastAdminNoteText.setFormat(Paths.font("vcr.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(lastAdminNoteText);
 
-if(usernameInput != null && usernameInput.parent != null) usernameInput.parent.removeChild(usernameInput);
-if(passwordInput != null && passwordInput.parent != null) passwordInput.parent.removeChild(passwordInput);
-super.destroy();
-}
+		// Hesaplar bolumu liste kutusu ve basligi
+		sectionBoxBg = new FlxSprite(cardX + 36, cardY + 148).makeGraphic(cardW - 72, 252, FlxColor.fromRGB(22, 14, 34));
+		add(sectionBoxBg);
 
-function isTouched(obj:FlxObject):Bool
-{
-if(FlxG.mouse.justPressed && FlxG.mouse.overlaps(obj))
-return true;
-for (touch in FlxG.touches.list)
-if(touch.justPressed && touch.overlaps(obj))
-return true;
-return false;
-}
+		sectionHeaderText = new FlxText(cardX + 50, cardY + 156, cardW - 100, "", 16);
+		sectionHeaderText.setFormat(Paths.font("vcr.ttf"), 16, 0xFFB9A6E8, LEFT);
+		add(sectionHeaderText);
 
-override function update(elapsed:Float)
-{
-super.update(elapsed);
+		refreshText = new FlxText(cardX, cardY + 448, cardW, "PUANI YENILE", 24);
+		refreshText.setFormat(Paths.font("vcr.ttf"), 24, 0xFF9B6DFF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(refreshText);
 
-if(hasPendingResult)
-{
-hasPendingResult = false;
-isLoading = false;
-handleResult(pendingResultOk, pendingResultText, pendingResultErr);
-}
+		logoutYesText = new FlxText(cardX, cardY + 498, cardW, "Cikis Yap", 24);
+		logoutYesText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.RED, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(logoutYesText);
 
-if(hasRefreshResult)
-{
-hasRefreshResult = false;
-isRefreshing = false;
-handleRefreshResult(refreshResultOk, refreshResultPoints, refreshResultPushed, refreshResultErr);
-}
+		statusText = new FlxText(cardX + 20, cardY + 390, cardW - 40, "", 18);
+		statusText.setFormat(Paths.font("vcr.ttf"), 18, FlxColor.RED, CENTER);
+		add(statusText);
 
-if(isLoading) return;
+		skipText = new FlxText(cardX, cardY + 552, cardW, "Atla", 20);
+		skipText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.GRAY, CENTER);
+		add(skipText);
 
-if(logoutMode)
-{
-// 1) Hesap listesi: dolu satir = o hesaba gec, bos satir = yeni hesap ekle
-var accounts:Array<Dynamic> = backend.UserSession.getAccounts();
-for(i in 0...accountRows.length)
-{
-if(!isTouched(accountRows[i])) continue;
-if(i < accounts.length) trySwitchTo(Std.string(accounts[i].username));
-else addAnotherAccount();
-return;
-}
+		// Baslangic gorunumunu belirle
+		var hasAnyAccount:Bool = (backend.UserSession.isLoggedIn || backend.UserSession.accountCount() > 0);
+		if(wantLoginForm || !hasAnyAccount)
+		{
+			showView(FORM);
+		}
+		else if(wantAccountsList || !backend.UserSession.isLoggedIn)
+		{
+			showView(ACCOUNTS);
+			if(backend.UserSession.isLoggedIn) doRefreshPoints(true);
+		}
+		else
+		{
+			showView(PROFILE);
+			doRefreshPoints(true);
+		}
+	}
 
-if(refreshText != null && isTouched(refreshText))
-{
-doRefreshPoints();
-}
-else if(isTouched(logoutYesText))
-{
-removeActiveAccount();
-}
-else if(isTouched(skipText) || controls.BACK)
-{
-FlxG.sound.play(Paths.sound("cancelMenu"));
-MusicBeatState.switchState(new MainMenuState());
-}
-return;
-}
+	function clearAccountRows():Void
+	{
+		for(bg in accountRowBgs)
+		{
+			if(bg != null)
+			{
+				remove(bg, true);
+				bg.destroy();
+			}
+		}
+		accountRowBgs = [];
 
-if(isTouched(loginBtnBg) || isTouched(loginButton))
-{
-doSubmit();
-}
-else if(isTouched(switchModeText))
-{
-isRegisterMode = !isRegisterMode;
-loginButton.text = isRegisterMode ? "KAYIT OL" : "GIRIS YAP";
-switchModeText.text = isRegisterMode ? "Hesabin var mi? Giris yap" : "Hesabin yok mu? Kayit ol";
-statusText.text = "";
-FlxG.sound.play(Paths.sound("scrollMenu"));
-}
-else if(isTouched(skipText) || controls.BACK)
-{
-FlxG.sound.play(Paths.sound("cancelMenu"));
-if(backend.UserSession.accountCount() > 0)
-MusicBeatState.switchState(new LoginState()); // hesap listesine don
-else
-MusicBeatState.switchState(new MainMenuState());
-}
-}
+		for(r in accountRows)
+		{
+			if(r != null)
+			{
+				remove(r, true);
+				r.destroy();
+			}
+		}
+		accountRows = [];
+	}
 
-function handleResult(ok:Bool, data:String, err:String)
-{
-if(err != null)
-{
-statusText.color = FlxColor.RED;
-if(err == "AUTH_FAIL")
-statusText.text = isRegisterMode ? "Kayit basarisiz" : "Kullanici Adi Veya Sifre Yanlis";
-else if(err == "USER_EXISTS")
-statusText.text = "Bu kullanici adi zaten alinmis";
-else
-statusText.text = turkceHata(err);
-return;
-}
+	function showView(mode:LoginViewMode):Void
+	{
+		viewMode = mode;
+		clearAccountRows();
 
-try
-{
-var res:Dynamic = Json.parse(data);
-if(res.success == true)
-{
-// Hesabi cihazdaki listeye ekler (en fazla 4) ve aktif yapar.
-// Puanlar hesap basina tutulur: hesap degistirince puan karismaz.
-var serverPoints:Int = 0;
-if(res.points != null) serverPoints = Std.int(res.points);
-else if(res.score != null) serverPoints = Std.int(res.score);
-var newId:Int = (res.user_id != null) ? Std.int(res.user_id) : -1;
-UserSession.loginAccount(Std.string(res.username), newId, serverPoints);
+		var isForm:Bool = (mode == FORM);
+		var isProfile:Bool = (mode == PROFILE);
+		var isAccounts:Bool = (mode == ACCOUNTS);
 
-FlxG.sound.play(Paths.sound("confirmMenu"));
-MusicBeatState.switchState(new MainMenuState());
-}
-else
-{
-statusText.color = FlxColor.RED;
-statusText.text = (res.error != null) ? Std.string(res.error) : "Bir hata olustu";
-}
-}
-catch(e:Dynamic)
-{
-statusText.color = FlxColor.RED;
-statusText.text = "Sunucu hatasi";
-}
-}
+		usernameInput.visible = isForm;
+		passwordInput.visible = isForm;
+		userLabel.visible = isForm;
+		passLabel.visible = isForm;
+		loginBtnBg.visible = isForm;
+		loginButton.visible = isForm;
+		switchModeText.visible = isForm;
 
-function updatePointsLabel():Void
-{
-if(pointsText == null) return;
-pointsText.text = "PUAN: " + backend.UserSession.points;
-}
+		pointsText.visible = !isForm;
+		accountsBtnBg.visible = isProfile;
+		accountsBtnText.visible = isProfile;
+		addAccountBtnBg.visible = isProfile;
+		addAccountBtnText.visible = isProfile;
+		lastAdminNoteText.visible = isProfile;
 
-// ------------------------------------------------------------------
-// COKLU HESAP  (en fazla 4 hesap, sifre girmeden gecis)
-// ------------------------------------------------------------------
+		sectionBoxBg.visible = isAccounts;
+		sectionHeaderText.visible = isAccounts;
 
-/** Hesap listesini cizer: dolu satir = kayitli hesap, bos satir = "Giris yap". */
-function renderAccounts():Void
-{
-if(!logoutMode) return;
+		refreshText.visible = !isForm;
+		logoutYesText.visible = !isForm && backend.UserSession.isLoggedIn;
 
-for(r in accountRows)
-{
-remove(r, true);
-r.destroy();
-}
-accountRows = [];
+		if(isForm)
+		{
+			titleText.text = isRegisterMode ? "KAYIT OL" : "GIRIS YAPIN";
+			subText.text = "Hesabina baglan";
+			loginButton.text = isRegisterMode ? "KAYIT OL" : "GIRIS YAP";
+			switchModeText.text = isRegisterMode ? "Hesabin var mi? Giris yap" : "Hesabin yok mu? Kayit ol";
+			statusText.y = cardY + 390;
+			skipText.y = cardY + 495;
+			skipText.text = (backend.UserSession.accountCount() > 0) ? "Hesaplar" : "Atla";
+		}
+		else if(isProfile)
+		{
+			var activeName:String = (backend.UserSession.username != null) ? backend.UserSession.username : "Giris Yapilmadi";
+			var count:Int = backend.UserSession.accountCount();
+			titleText.text = "HESABIM";
+			subText.text = activeName + "  (aktif hesap)";
+			pointsText.y = cardY + 124;
+			accountsBtnText.text = "HESAPLAR (" + count + "/" + backend.UserSession.MAX_ACCOUNTS + ")";
 
-var accounts:Array<Dynamic> = backend.UserSession.getAccounts();
-var active:String = backend.UserSession.username;
-var slotY:Float = cardY + 172;
+			var canAddMore:Bool = (count < backend.UserSession.MAX_ACCOUNTS);
+			addAccountBtnText.text = canAddMore ? "+ YENI HESAP EKLE" : "HESAPLAR DOLU - DEGISTIR";
 
-for(i in 0...backend.UserSession.MAX_ACCOUNTS)
-{
-var label:String = "";
-var color:Int = FlxColor.WHITE;
+			statusText.y = cardY + 372;
+			refreshText.y = cardY + 414;
+			logoutYesText.y = cardY + 468;
+			logoutYesText.text = "Cikis Yap";
+			skipText.y = cardY + 534;
+			skipText.text = "Geri Don";
+			updatePointsLabel();
+		}
+		else if(isAccounts)
+		{
+			titleText.text = "HESAPLAR";
+			subText.text = "Hesap sec, degistir veya yeni hesap ekle";
+			pointsText.y = cardY + 110;
+			statusText.y = cardY + 412;
+			refreshText.y = cardY + 450;
+			logoutYesText.y = cardY + 498;
+			logoutYesText.text = "Aktif Hesaptan Cikis Yap";
+			skipText.y = cardY + 550;
+			skipText.text = backend.UserSession.isLoggedIn ? "Hesabima Don" : "Ana Menu";
+			renderAccounts();
+		}
+	}
 
-if(i < accounts.length)
-{
-var acc:Dynamic = accounts[i];
-var name:String = Std.string(acc.username);
-var pts:Int = (acc.points != null) ? Std.int(acc.points) : 0;
-var isActive:Bool = (active != null && name.toLowerCase() == active.toLowerCase());
-label = (isActive ? "> " : "") + name + "   " + pts + " P" + (isActive ? "  (aktif)" : "");
-color = isActive ? 0xFFFFD34D : FlxColor.WHITE;
-}
-else
-{
-label = "+ Giris yap";
-color = 0xFF9B6DFF;
-}
+	override function destroy()
+	{
+		clearAccountRows();
 
-var row:FlxText = new FlxText(cardX, slotY + i * 52, cardW, label, 24);
-row.setFormat(Paths.font("vcr.ttf"), 24, color, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-add(row);
-accountRows.push(row);
-}
+		if(usernameInput != null && usernameInput.parent != null) usernameInput.parent.removeChild(usernameInput);
+		if(passwordInput != null && passwordInput.parent != null) passwordInput.parent.removeChild(passwordInput);
+		super.destroy();
+	}
 
-updatePointsLabel();
-}
+	function isTouched(obj:FlxObject):Bool
+	{
+		if(obj == null || !obj.visible) return false;
+		if(FlxG.mouse.justPressed && FlxG.mouse.overlaps(obj))
+			return true;
+		for (touch in FlxG.touches.list)
+			if(touch.justPressed && touch.overlaps(obj))
+				return true;
+		return false;
+	}
 
-/** Kayitli hesaba gec (puan o hesabin kendi puani). */
-function trySwitchTo(name:String):Void
-{
-var active:String = backend.UserSession.username;
-if(active != null && active.toLowerCase() == name.toLowerCase())
-{
-doRefreshPoints(); // zaten aktif hesap: puanini yenile
-return;
-}
+	override function update(elapsed:Float)
+	{
+		super.update(elapsed);
 
-// Cikis yaptigimiz hesabin puani sunucuya da yazilsin
-pushPoints(active, backend.UserSession.userId, backend.UserSession.points);
+		if(hasPendingResult)
+		{
+			hasPendingResult = false;
+			isLoading = false;
+			handleResult(pendingResultOk, pendingResultText, pendingResultErr);
+		}
 
-if(backend.UserSession.switchAccount(name))
-{
-FlxG.sound.play(Paths.sound("confirmMenu"));
-statusText.color = FlxColor.GREEN;
-statusText.text = name + " hesabina gecildi (" + backend.UserSession.points + " puan)";
-renderAccounts();
-doRefreshPoints(true);
-}
-}
+		if(hasRefreshResult)
+		{
+			hasRefreshResult = false;
+			isRefreshing = false;
+			handleRefreshResult(refreshResultOk, refreshResultPoints, refreshResultPushed, refreshResultErr);
+		}
 
-/** Bos slota basildi: giris formunu ac (mevcut hesaplar korunur). */
-function addAnotherAccount():Void
-{
-FlxG.sound.play(Paths.sound("scrollMenu"));
-MusicBeatState.switchState(new LoginState(true));
-}
+		// Arka planda admin puan/mesaj bildirimi gelirse ekrandaki etiketi aninda guncelle
+		if(viewMode != FORM)
+		{
+			var curSummary:String = backend.AdminNotifications.latestSummaryFor(backend.UserSession.username);
+			if(backend.UserSession.points != lastObservedPoints || curSummary != lastObservedSummary)
+			{
+				lastObservedPoints = backend.UserSession.points;
+				lastObservedSummary = curSummary;
+				if(viewMode == ACCOUNTS)
+					renderAccounts();
+				else
+					updatePointsLabel();
+			}
+		}
 
-/** "Cikis Yap": aktif hesabi listeden cikarir (puani sunucuda kalir). */
-function removeActiveAccount():Void
-{
-var active:String = backend.UserSession.username;
-if(active == null) return;
+		if(isLoading) return;
 
-pushPoints(active, backend.UserSession.userId, backend.UserSession.points);
-backend.UserSession.removeAccount(active);
-FlxG.sound.play(Paths.sound("cancelMenu"));
+		if(viewMode == PROFILE)
+		{
+			if(isTouched(accountsBtnBg) || isTouched(accountsBtnText))
+			{
+				FlxG.sound.play(Paths.sound("scrollMenu"));
+				statusText.text = "";
+				showView(ACCOUNTS);
+			}
+			else if(isTouched(addAccountBtnBg) || isTouched(addAccountBtnText))
+			{
+				if(backend.UserSession.accountCount() < backend.UserSession.MAX_ACCOUNTS)
+					addAnotherAccount();
+				else
+				{
+					FlxG.sound.play(Paths.sound("scrollMenu"));
+					statusText.text = "";
+					showView(ACCOUNTS);
+				}
+			}
+			else if(isTouched(refreshText))
+			{
+				doRefreshPoints();
+			}
+			else if(isTouched(logoutYesText))
+			{
+				removeActiveAccount();
+			}
+			else if(isTouched(skipText) || controls.BACK)
+			{
+				FlxG.sound.play(Paths.sound("cancelMenu"));
+				MusicBeatState.switchState(new MainMenuState());
+			}
+			return;
+		}
 
-if(backend.UserSession.accountCount() > 0)
-{
-statusText.color = FlxColor.GRAY;
-statusText.text = active + " cikarildi";
-renderAccounts();
-}
-else
-{
-MusicBeatState.switchState(new LoginState(true));
-}
-}
+		if(viewMode == ACCOUNTS)
+		{
+			var accounts:Array<Dynamic> = backend.UserSession.getAccounts();
+			for(i in 0...accountRows.length)
+			{
+				var rowHit:Bool = isTouched(accountRows[i]) || (i < accountRowBgs.length && isTouched(accountRowBgs[i]));
+				if(!rowHit) continue;
+				if(i < accounts.length) trySwitchTo(Std.string(accounts[i].username));
+				else addAnotherAccount();
+				return;
+			}
 
-/** Puanlari sunucuya yaz (arka planda, oyunu bekletmez). */
-function pushPoints(uname:String, uid:Int, pts:Int):Void
-{
-if(uname == null || uid < 0 || pts <= 0) return;
-Thread.create(function()
-{
-try
-{
-var up:Http = new Http(SERVER_URL + "/sync");
-up.cnxTimeout = 20;
-up.setHeader("Content-Type", "application/json");
-up.setPostData(Json.stringify({user_id: uid, points: pts, username: uname}));
-up.request(false);
-}
-catch(e:Dynamic) {}
-});
-}
+			if(isTouched(refreshText))
+			{
+				doRefreshPoints();
+			}
+			else if(isTouched(logoutYesText))
+			{
+				removeActiveAccount();
+			}
+			else if(isTouched(skipText) || controls.BACK)
+			{
+				FlxG.sound.play(Paths.sound("cancelMenu"));
+				if(backend.UserSession.isLoggedIn)
+				{
+					statusText.text = "";
+					showView(PROFILE);
+				}
+				else
+				{
+					MusicBeatState.switchState(new MainMenuState());
+				}
+			}
+			return;
+		}
 
-/**
- * "PUANI YENILE"
- * 1) Sunucudaki puani okur (kullanici adiyla; user_id degismis olabilir).
- * 2) Sunucu daha yuksekse yerel puani yukseltir.
- * 3) Yerel puan daha yuksekse aradaki farki /sync ile sunucuya tasir.
- *    Puan asla azalmaz, iki taraf esitlenir.
- */
-function doRefreshPoints(auto:Bool = false):Void
-{
-if(isRefreshing) return; // zaten devam eden bir istek var
-isRefreshing = true;
-refreshWasAuto = auto;
-if(refreshText != null) refreshText.color = FlxColor.GRAY;
-statusText.color = FlxColor.WHITE;
-statusText.text = "Puanlar sunucudan aliniyor...";
+		// FORM gorunumu
+		if(isTouched(loginBtnBg) || isTouched(loginButton))
+		{
+			doSubmit();
+		}
+		else if(isTouched(switchModeText))
+		{
+			isRegisterMode = !isRegisterMode;
+			titleText.text = isRegisterMode ? "KAYIT OL" : "GIRIS YAPIN";
+			loginButton.text = isRegisterMode ? "KAYIT OL" : "GIRIS YAP";
+			switchModeText.text = isRegisterMode ? "Hesabin var mi? Giris yap" : "Hesabin yok mu? Kayit ol";
+			statusText.text = "";
+			FlxG.sound.play(Paths.sound("scrollMenu"));
+		}
+		else if(isTouched(skipText) || controls.BACK)
+		{
+			FlxG.sound.play(Paths.sound("cancelMenu"));
+			if(backend.UserSession.accountCount() > 0)
+			{
+				statusText.text = "";
+				showView(ACCOUNTS);
+			}
+			else
+			{
+				MusicBeatState.switchState(new MainMenuState());
+			}
+		}
+	}
 
-var uname:String = backend.UserSession.username;
-var uid:Int = backend.UserSession.userId;
-var localPoints:Int = backend.UserSession.points;
+	function handleResult(ok:Bool, data:String, err:String)
+	{
+		if(err != null)
+		{
+			statusText.color = FlxColor.RED;
+			if(err == "AUTH_FAIL")
+				statusText.text = isRegisterMode ? "Kayit basarisiz" : "Kullanici Adi Veya Sifre Yanlis";
+			else if(err == "USER_EXISTS")
+				statusText.text = "Bu kullanici adi zaten alinmis";
+			else
+				statusText.text = turkceHata(err);
+			return;
+		}
 
-Thread.create(function()
-{
-var ok:Bool = false;
-var serverPoints:Int = 0;
-var pushed:Int = 0;
-var err:String = null;
+		try
+		{
+			var res:Dynamic = Json.parse(data);
+			if(res.success == true)
+			{
+				// Hesabi cihazdaki Hesaplar bolumune ekler (en fazla 4) ve aktif yapar.
+				// Puanlar hesap basina tutulur: hesap degistirince puan karismaz.
+				var serverPoints:Int = 0;
+				if(res.points != null) serverPoints = Std.int(res.points);
+				else if(res.score != null) serverPoints = Std.int(res.score);
+				var newId:Int = (res.user_id != null) ? Std.int(res.user_id) : -1;
+				var loggedName:String = Std.string(res.username);
+				UserSession.loginAccount(loggedName, newId, serverPoints);
+				backend.AdminNotifications.checkNow();
 
-try
-{
-var url:String = SERVER_URL + "/profile?username=" + StringTools.urlEncode(uname == null ? "" : uname);
-var http:Http = new Http(url);
-http.cnxTimeout = 30;
-var body:String = null;
-http.onData = function(d:String) body = d;
-http.onError = function(e:String) err = e;
-http.request(false);
+				FlxG.sound.play(Paths.sound("confirmMenu"));
+				usernameInput.text = "";
+				passwordInput.text = "";
+				statusText.color = FlxColor.GREEN;
+				statusText.text = loggedName + " Hesaplar bolumune eklendi";
+				showView(ACCOUNTS);
+			}
+			else
+			{
+				statusText.color = FlxColor.RED;
+				statusText.text = (res.error != null) ? Std.string(res.error) : "Bir hata olustu";
+			}
+		}
+		catch(e:Dynamic)
+		{
+			statusText.color = FlxColor.RED;
+			statusText.text = "Sunucu hatasi";
+		}
+	}
 
-if(body != null)
-{
-var res:Dynamic = Json.parse(body);
-if(res != null && res.success == true)
-{
-ok = true;
-serverPoints = Std.int(res.points);
-if(res.user_id != null) uid = Std.int(res.user_id);
-}
-else if(res != null && res.error != null) err = Std.string(res.error);
-}
-}
-catch(e:Dynamic) { err = Std.string(e); }
+	function updatePointsLabel():Void
+	{
+		if(pointsText == null) return;
+		pointsText.text = "PUAN: " + backend.UserSession.points;
+		if(viewMode == PROFILE && accountsBtnText != null)
+		{
+			accountsBtnText.text = "HESAPLAR (" + backend.UserSession.accountCount() + "/" + backend.UserSession.MAX_ACCOUNTS + ")";
+			if(lastAdminNoteText != null)
+			{
+				var note:String = backend.AdminNotifications.latestSummaryFor(backend.UserSession.username);
+				lastAdminNoteText.text = (note != null && note.length > 0)
+					? objects.AdminNotificationPopup.sanitizeFontText(note)
+					: "";
+			}
+		}
+	}
 
-// Yerel puan daha yuksekse farki gonder
-if(ok && localPoints > serverPoints && uid >= 0)
-{
-try
-{
-var up:Http = new Http(SERVER_URL + "/sync");
-up.cnxTimeout = 30;
-up.setHeader("Content-Type", "application/json");
-up.setPostData(Json.stringify({user_id: uid, points: localPoints, username: uname}));
-var upBody:String = null;
-up.onData = function(d:String) upBody = d;
-up.request(false);
-if(upBody != null)
-{
-var r:Dynamic = Json.parse(upBody);
-if(r != null && r.success == true)
-{
-serverPoints = Std.int(r.points);
-pushed = Std.int(r.added);
-}
-}
-}
-catch(e:Dynamic) {}
-}
+	// ------------------------------------------------------------------
+	// COKLU HESAP  (Hesaplar bolumu: en fazla 4 hesap, sifresiz gecis)
+	// ------------------------------------------------------------------
 
-refreshResultOk = ok;
-refreshResultPoints = serverPoints;
-refreshResultPushed = pushed;
-refreshResultErr = err;
-hasRefreshResult = true;
-});
-}
+	/** Hesaplar bolumundeki listeyi cizer: dolu satir = kayitli hesap, bos satir = "+ Yeni hesap ekle". */
+	function renderAccounts():Void
+	{
+		if(viewMode != ACCOUNTS) return;
 
-function handleRefreshResult(ok:Bool, serverPoints:Int, pushed:Int, err:String):Void
-{
-if(refreshText != null) refreshText.color = 0xFF9B6DFF;
+		clearAccountRows();
 
-if(!ok)
-{
-if(refreshWasAuto)
-{
-// Ekran acilirken yapilan deneme: kullaniciyi kirmizi hata ile korkutma
-statusText.color = FlxColor.GRAY;
-statusText.text = "Cevrimdisi - puanlar cihazda sakli";
-}
-else
-{
-statusText.color = FlxColor.RED;
-statusText.text = turkceHata(err == null ? "Baglanti hatasi" : err);
-}
-updatePointsLabel();
-return;
-}
+		var accounts:Array<Dynamic> = backend.UserSession.getAccounts();
+		var active:String = backend.UserSession.username;
+		sectionHeaderText.text = "KAYITLI HESAPLAR (" + accounts.length + "/" + backend.UserSession.MAX_ACCOUNTS + ")";
 
-var local:Int = backend.UserSession.points;
-if(serverPoints > local)
-{
-backend.UserSession.points = serverPoints;
-statusText.color = FlxColor.GREEN;
-statusText.text = "+" + (serverPoints - local) + " puan guncellendi";
-}
-else if(pushed > 0)
-{
-statusText.color = FlxColor.GREEN;
-statusText.text = pushed + " puan sunucuya gonderildi";
-}
-else
-{
-statusText.color = FlxColor.GRAY;
-statusText.text = "Puanlar guncel (" + local + ")";
-}
-updatePointsLabel();
-}
+		var slotY:Float = cardY + 184;
+		for(i in 0...backend.UserSession.MAX_ACCOUNTS)
+		{
+			var label:String = "";
+			var color:Int = FlxColor.WHITE;
+			var rowBgColor:Int = FlxColor.fromRGB(36, 25, 54);
 
-function turkceHata(err:String):String
-{
-if(err == "Blocked" || err == "Timeout" || err == "Eof")
-return "Sunucu yanit vermedi. Biraz bekleyip tekrar dene";
-if(err.indexOf("Http Error #5") == 0)
-return "Sunucu hatasi, biraz sonra tekrar dene";
-if(err.indexOf("Http Error #400") == 0)
-return "Gecersiz istek";
-if(err.indexOf("SSL") != -1 || err.indexOf("ertificate") != -1)
-return "Guvenli baglanti kurulamadi";
-if(err.indexOf("Failed") != -1 || err.indexOf("resolve") != -1)
-return "Internet baglantisi yok";
-return "Baglanti hatasi: " + err;
-}
+			if(i < accounts.length)
+			{
+				var acc:Dynamic = accounts[i];
+				var name:String = Std.string(acc.username);
+				var pts:Int = (acc.points != null) ? Std.int(acc.points) : 0;
+				var isActive:Bool = (active != null && backend.UserSession.isLoggedIn && name.toLowerCase() == active.toLowerCase());
+				label = (isActive ? "> " : "  ") + name + "   " + pts + " P" + (isActive ? "  (aktif)" : "  [gec]");
+				color = isActive ? 0xFFFFD34D : FlxColor.WHITE;
+				if(isActive) rowBgColor = FlxColor.fromRGB(58, 40, 88);
+			}
+			else
+			{
+				label = "+ Yeni hesap ekle";
+				color = 0xFF9B6DFF;
+				rowBgColor = FlxColor.fromRGB(28, 19, 43);
+			}
 
-function doSubmit()
-{
-var username:String = usernameInput.text.trim();
-var password:String = passwordInput.text.trim();
+			var rowBg:FlxSprite = new FlxSprite(cardX + 50, slotY + i * 50).makeGraphic(cardW - 100, 42, rowBgColor);
+			add(rowBg);
+			accountRowBgs.push(rowBg);
 
-if(username.length < 1 || password.length < 1)
-{
-statusText.text = "Kullanici adi ve sifre gerekli!";
-return;
-}
+			var row:FlxText = new FlxText(cardX + 60, slotY + i * 50 + 8, cardW - 120, label, 22);
+			row.setFormat(Paths.font("vcr.ttf"), 22, color, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			add(row);
+			accountRows.push(row);
+		}
 
-isLoading = true;
-statusText.color = FlxColor.WHITE;
-statusText.text = "Sunucu uyaniyor, 1 dk surebilir...";
+		logoutYesText.visible = backend.UserSession.isLoggedIn;
+		updatePointsLabel();
+	}
 
-var endpoint:String = isRegisterMode ? "/register" : "/login";
-Thread.create(function()
-{
-var resultText:String = null;
-var resultOk:Bool = false;
-var resultErr:String = null;
-var tries:Int = 0;
+	/** Kayitli hesaba gec (puan o hesabin kendi puani). */
+	function trySwitchTo(name:String):Void
+	{
+		var active:String = backend.UserSession.username;
+		if(active != null && backend.UserSession.isLoggedIn && active.toLowerCase() == name.toLowerCase())
+		{
+			doRefreshPoints(); // zaten aktif hesap: puanini yenile
+			return;
+		}
 
-while(tries < 2)
-{
-tries++;
-resultText = null; resultOk = false; resultErr = null;
-var statusCode:Int = 0;
+		// Cikis yaptigimiz hesabin puani sunucuya da yazilsin
+		pushPoints(active, backend.UserSession.userId, backend.UserSession.points);
 
-var http:Http = new Http(SERVER_URL + endpoint);
-http.cnxTimeout = 90;
-http.setHeader("Content-Type", "application/json");
-http.setPostData(Json.stringify({username: username, password: password}));
+		if(backend.UserSession.switchAccount(name))
+		{
+			FlxG.sound.play(Paths.sound("confirmMenu"));
+			statusText.color = FlxColor.GREEN;
+			statusText.text = name + " hesabina gecildi (" + backend.UserSession.points + " P)";
+			renderAccounts();
+			backend.AdminNotifications.checkNow();
+			doRefreshPoints(true);
+		}
+	}
 
-http.onStatus = function(st:Int) { statusCode = st; }
-http.onData = function(d:String) { resultOk = true; resultText = d; }
-http.onError = function(e:String)
-{
-if(statusCode == 401 || statusCode == 404) resultErr = "AUTH_FAIL";
-else if(statusCode == 409) resultErr = "USER_EXISTS";
-else resultErr = e;
-}
+	/** Bos slota basildi: giris formunu ac (mevcut hesaplar korunur). */
+	function addAnotherAccount():Void
+	{
+		FlxG.sound.play(Paths.sound("scrollMenu"));
+		isRegisterMode = false;
+		statusText.text = "";
+		showView(FORM);
+	}
 
-try { http.request(true); }
-catch(e:Dynamic) { resultErr = Std.string(e); }
+	/** "Cikis Yap": aktif hesabi listeden cikarir (puani sunucuda kalir). */
+	function removeActiveAccount():Void
+	{
+		var active:String = backend.UserSession.username;
+		if(active == null) return;
 
-if(resultErr != "Blocked") break;
-}
+		pushPoints(active, backend.UserSession.userId, backend.UserSession.points);
+		backend.UserSession.removeAccount(active);
+		FlxG.sound.play(Paths.sound("cancelMenu"));
 
-pendingResultOk = resultOk;
-pendingResultText = resultText;
-pendingResultErr = resultErr;
-hasPendingResult = true;
-});
-}
+		if(backend.UserSession.accountCount() > 0)
+		{
+			statusText.color = FlxColor.GRAY;
+			statusText.text = active + " cikarildi (aktif: " + backend.UserSession.username + ")";
+			showView(ACCOUNTS);
+		}
+		else
+		{
+			statusText.text = "";
+			showView(FORM);
+		}
+	}
+
+	/** Puanlari sunucuya yaz (arka planda, oyunu bekletmez). */
+	function pushPoints(uname:String, uid:Int, pts:Int):Void
+	{
+		if(uname == null || uid < 0 || pts <= 0) return;
+		Thread.create(function()
+		{
+			try
+			{
+				var up:Http = new Http(SERVER_URL + "/sync");
+				up.cnxTimeout = 20;
+				up.setHeader("Content-Type", "application/json");
+				up.setPostData(Json.stringify({user_id: uid, points: pts, username: uname}));
+				up.request(false);
+			}
+			catch(e:Dynamic) {}
+		});
+	}
+
+	/**
+	 * "PUANI YENILE"
+	 * 1) Sunucudaki puani okur (kullanici adiyla; user_id degismis olabilir).
+	 * 2) Sunucu daha yuksekse yerel puani yukseltir.
+	 * 3) Yerel puan daha yuksekse aradaki farki /sync ile sunucuya tasir.
+	 *    Puan asla azalmaz, iki taraf esitlenir.
+	 */
+	function doRefreshPoints(auto:Bool = false):Void
+	{
+		if(isRefreshing) return;
+		if(!backend.UserSession.isLoggedIn || backend.UserSession.username == null) return;
+		isRefreshing = true;
+		refreshWasAuto = auto;
+		if(refreshText != null) refreshText.color = FlxColor.GRAY;
+		statusText.color = FlxColor.WHITE;
+		statusText.text = "Puanlar sunucudan aliniyor...";
+
+		// Admin bildirimlerini de aninda kontrol et
+		backend.AdminNotifications.checkNow();
+
+		var uname:String = backend.UserSession.username;
+		var uid:Int = backend.UserSession.userId;
+		var localPoints:Int = backend.UserSession.points;
+		var sinceId:Int = backend.AdminNotifications.lastSeenIdFor(uname);
+
+		Thread.create(function()
+		{
+			var ok:Bool = false;
+			var serverPoints:Int = 0;
+			var pushed:Int = 0;
+			var err:String = null;
+			var profileRes:Dynamic = null;
+
+			try
+			{
+				var url:String = SERVER_URL + "/profile?username=" + StringTools.urlEncode(uname == null ? "" : uname)
+					+ "&since_id=" + sinceId;
+				var http:Http = new Http(url);
+				http.cnxTimeout = 30;
+				var body:String = null;
+				http.onData = function(d:String) body = d;
+				http.onError = function(e:String) err = e;
+				http.request(false);
+
+				if(body != null)
+				{
+					var res:Dynamic = Json.parse(body);
+					if(res != null && res.success == true)
+					{
+						ok = true;
+						profileRes = res;
+						serverPoints = Std.int(res.points);
+						if(res.user_id != null) uid = Std.int(res.user_id);
+					}
+					else if(res != null && res.error != null) err = Std.string(res.error);
+				}
+			}
+			catch(e:Dynamic) { err = Std.string(e); }
+
+			// Sunucudan gelen bildirim listesinde puan degisimi varsa yerel puani sunucuya geri ezme
+			var hasAdminPointsChange:Bool = false;
+			if(profileRes != null && profileRes.notifications != null && Std.isOfType(profileRes.notifications, Array))
+			{
+				var arr:Array<Dynamic> = cast profileRes.notifications;
+				for(n in arr)
+				{
+					if(n != null && n.amount != null && Std.int(n.amount) != 0)
+					{
+						hasAdminPointsChange = true;
+						break;
+					}
+				}
+			}
+
+			// Yerel puan daha yuksekse farki gonder (admin az once puan dusurmediyse)
+			if(ok && !hasAdminPointsChange && localPoints > serverPoints && uid >= 0)
+			{
+				try
+				{
+					var up:Http = new Http(SERVER_URL + "/sync");
+					up.cnxTimeout = 30;
+					up.setHeader("Content-Type", "application/json");
+					up.setPostData(Json.stringify({user_id: uid, points: localPoints, username: uname}));
+					var upBody:String = null;
+					up.onData = function(d:String) upBody = d;
+					up.request(false);
+					if(upBody != null)
+					{
+						var r:Dynamic = Json.parse(upBody);
+						if(r != null && r.success == true)
+						{
+							serverPoints = Std.int(r.points);
+							pushed = Std.int(r.added);
+						}
+					}
+				}
+				catch(e:Dynamic) {}
+			}
+
+			if(profileRes != null)
+			{
+				refreshPendingProfile = profileRes;
+				refreshPendingUser = uname;
+			}
+			refreshResultOk = ok;
+			refreshResultPoints = serverPoints;
+			refreshResultPushed = pushed;
+			refreshResultErr = err;
+			hasRefreshResult = true;
+		});
+	}
+
+	function handleRefreshResult(ok:Bool, serverPoints:Int, pushed:Int, err:String):Void
+	{
+		if(refreshText != null) refreshText.color = 0xFF9B6DFF;
+
+		var prof:Dynamic = refreshPendingProfile;
+		var profUser:String = refreshPendingUser;
+		refreshPendingProfile = null;
+		refreshPendingUser = null;
+
+		if(!ok)
+		{
+			if(refreshWasAuto)
+			{
+				statusText.color = FlxColor.GRAY;
+				statusText.text = "Cevrimdisi - puanlar cihazda sakli";
+			}
+			else
+			{
+				statusText.color = FlxColor.RED;
+				statusText.text = turkceHata(err == null ? "Baglanti hatasi" : err);
+			}
+			updatePointsLabel();
+			return;
+		}
+
+		if(prof != null && profUser != null)
+		{
+			backend.AdminNotifications.ingestProfileResponse(profUser, prof);
+		}
+
+		var local:Int = backend.UserSession.points;
+		if(serverPoints > local)
+		{
+			backend.UserSession.points = serverPoints;
+			statusText.color = FlxColor.GREEN;
+			statusText.text = "+" + (serverPoints - local) + " puan guncellendi";
+		}
+		else if(pushed > 0)
+		{
+			statusText.color = FlxColor.GREEN;
+			statusText.text = pushed + " puan sunucuya gonderildi";
+		}
+		else
+		{
+			statusText.color = FlxColor.GRAY;
+			statusText.text = "Puanlar guncel (" + local + ")";
+		}
+		if(viewMode == ACCOUNTS) renderAccounts();
+		else updatePointsLabel();
+	}
+
+	function turkceHata(err:String):String
+	{
+		if(err == "Blocked" || err == "Timeout" || err == "Eof")
+			return "Sunucu yanit vermedi. Biraz bekleyip tekrar dene";
+		if(err.indexOf("Http Error #5") == 0)
+			return "Sunucu hatasi, biraz sonra tekrar dene";
+		if(err.indexOf("Http Error #400") == 0)
+			return "Gecersiz istek";
+		if(err.indexOf("SSL") != -1 || err.indexOf("ertificate") != -1)
+			return "Guvenli baglanti kurulamadi";
+		if(err.indexOf("Failed") != -1 || err.indexOf("resolve") != -1)
+			return "Internet baglantisi yok";
+		return "Baglanti hatasi: " + err;
+	}
+
+	function doSubmit()
+	{
+		var username:String = usernameInput.text.trim();
+		var password:String = passwordInput.text.trim();
+
+		if(username.length < 1 || password.length < 1)
+		{
+			statusText.color = FlxColor.RED;
+			statusText.text = "Kullanici adi ve sifre gerekli!";
+			return;
+		}
+
+		isLoading = true;
+		statusText.color = FlxColor.WHITE;
+		statusText.text = "Sunucu uyaniyor, 1 dk surebilir...";
+
+		var endpoint:String = isRegisterMode ? "/register" : "/login";
+		Thread.create(function()
+		{
+			var resultText:String = null;
+			var resultOk:Bool = false;
+			var resultErr:String = null;
+			var tries:Int = 0;
+
+			while(tries < 2)
+			{
+				tries++;
+				resultText = null; resultOk = false; resultErr = null;
+				var statusCode:Int = 0;
+
+				var http:Http = new Http(SERVER_URL + endpoint);
+				http.cnxTimeout = 90;
+				http.setHeader("Content-Type", "application/json");
+				http.setPostData(Json.stringify({username: username, password: password}));
+
+				http.onStatus = function(st:Int) { statusCode = st; }
+				http.onData = function(d:String) { resultOk = true; resultText = d; }
+				http.onError = function(e:String)
+				{
+					if(statusCode == 401 || statusCode == 404) resultErr = "AUTH_FAIL";
+					else if(statusCode == 409) resultErr = "USER_EXISTS";
+					else resultErr = e;
+				}
+
+				try { http.request(true); }
+				catch(e:Dynamic) { resultErr = Std.string(e); }
+
+				if(resultErr != "Blocked") break;
+			}
+
+			pendingResultOk = resultOk;
+			pendingResultText = resultText;
+			pendingResultErr = resultErr;
+			hasPendingResult = true;
+		});
+	}
 }

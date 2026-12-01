@@ -127,3 +127,23 @@ create policy "anon can update matches"
 drop policy if exists "anon can read matches" on public.match_records;
 create policy "anon can read matches"
   on public.match_records for select to anon using (true);
+
+-- ============================================================
+-- 6) OYUNCU BILDIRIMLERI (admin puan ve mesaj bildirimleri)
+-- ============================================================
+-- Oyuncunun oyun icinde admin tarafindan gonderilen puan / mesaj
+-- bildirimlerini (admin_ip gizli kalacak sekilde) okuyabildigi view.
+create or replace view public.player_notifications as
+select
+  id,
+  action,
+  target_user_id,
+  target_username,
+  amount,
+  reason,
+  created_at
+from public.admin_logs
+where action in ('add_points', 'remove_points', 'send_message');
+
+grant select on public.player_notifications to anon, authenticated;
+

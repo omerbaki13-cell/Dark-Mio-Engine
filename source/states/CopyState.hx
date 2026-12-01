@@ -254,7 +254,7 @@ class CopyState extends MusicBeatState
 			if (FileSystem.exists(trLangPath))
 			{
 				final existingContent:String = File.getContent(trLangPath);
-				if (existingContent != null && existingContent.indexOf('images/tr-TR/') != -1)
+				if (existingContent != null && (existingContent.indexOf('images/tr-TR/') != -1 || existingContent.indexOf('match_records_song: "ŞARKI"') != -1))
 				{
 					final internalPath:String = getFile(trLangPath);
 					if (OpenFLAssets.exists(internalPath))

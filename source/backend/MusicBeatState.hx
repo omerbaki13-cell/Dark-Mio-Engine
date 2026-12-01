@@ -167,6 +167,9 @@ class MusicBeatState extends FlxState
 			stage.update(elapsed);
 		});
 
+		// Admin puan / mesaj bildirimlerini arka planda dinle ve geldiyse goster
+		backend.AdminNotifications.tick();
+
 		super.update(elapsed);
 	}
 
