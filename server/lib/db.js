@@ -248,12 +248,39 @@ function createMemoryDb() {
     },
 
     async logAction(entry) {
-      logs.unshift({ id: logSeq++, created_at: now(), ...entry });
+      const item = { id: logSeq++, created_at: now(), ...entry };
+      logs.unshift(item);
       while (logs.length > 500) logs.pop();
+      return item;
     },
 
     async listLogs(limit = 50) {
       return logs.slice(0, limit);
+    },
+
+    async listUserNotifications({ userId, username, sinceId = 0, limit = 25 }) {
+      const uid = userId != null ? Number(userId) : null;
+      const uname = username ? String(username).toLowerCase() : null;
+      const allowed = new Set(['add_points', 'remove_points', 'send_message']);
+
+      return logs
+        .filter((l) => {
+          if (!allowed.has(l.action)) return false;
+          if (sinceId > 0 && Number(l.id || 0) <= sinceId) return false;
+          if (uname && String(l.target_username || '').toLowerCase() === uname) return true;
+          if (uid && Number(l.target_user_id) === uid) return true;
+          return false;
+        })
+        .slice(0, Math.min(100, limit))
+        .map((l) => ({
+          id: l.id,
+          action: l.action,
+          target_user_id: l.target_user_id,
+          target_username: l.target_username,
+          amount: l.amount != null ? Number(l.amount) : 0,
+          reason: l.reason || null,
+          created_at: l.created_at,
+        }));
     },
   };
 }
@@ -493,11 +520,60 @@ function createSupabaseDb(url, serviceKey) {
       return res.data || [];
     },
 
+    /**
+     * Mac kaydini match_records tablosuna yazar.
+     * Tablo yoksa (PGRST205 / 404) hata firlatmaz; bellek arsivine yazar.
+     */
+    async saveMatchRecord(rec) {
+      const payload = {
+        match_id: rec.matchId,
+        username: rec.username || null,
+        user_id: Number(rec.userId) || null,
+        song: rec.song || null,
+        difficulty: rec.difficulty || null,
+        score: Number(rec.score) || 0,
+        max_combo: Number(rec.maxCombo) || 0,
+        misses: Number(rec.misses) || 0,
+        accuracy: rec.accuracy != null ? Number(rec.accuracy) : null,
+        points: Number(rec.points) || 0,
+        botplay: rec.botplay === true,
+        infinite_mode: rec.infiniteMode === true,
+        practice_mode: rec.practiceMode === true,
+        story_mode: rec.storyMode === true,
+        played_at: rec.playedAt || null,
+      };
+
+      const res = await supabase
+        .from('match_records')
+        .upsert(payload, { onConflict: 'match_id' })
+        .select('match_id');
+
+      if (res.error) {
+        if (res.error.code === '23505') return { archived: true, duplicate: true };
+        const msg = String(res.error.message || '');
+        const missing = res.error.code === 'PGRST205' || /could not find the table|relation .* does not exist/i.test(msg);
+        if (!missing) console.warn('[db] mac kaydi:', msg);
+        return { archived: false, missingTable: missing, error: msg };
+      }
+      return { archived: true };
+    },
+
+    async listMatchRecords(limit = 50) {
+      const res = await supabase
+        .from('match_records')
+        .select('match_id, username, song, difficulty, score, max_combo, points, played_at, created_at')
+        .order('created_at', { ascending: false })
+        .limit(Math.min(200, limit));
+      if (res.error) return [];
+      return res.data || [];
+    },
+
     async logAction(entry) {
-      const res = await supabase.from('admin_logs').insert(entry);
+      const res = await supabase.from('admin_logs').insert(entry).select('id, created_at').maybeSingle();
       if (res.error && !/relation .* does not exist/i.test(res.error.message)) {
         console.warn('[db] admin_logs:', res.error.message);
       }
+      return res.data || null;
     },
 
     async listLogs(limit = 50) {
@@ -508,6 +584,34 @@ function createSupabaseDb(url, serviceKey) {
         .limit(limit);
       if (res.error) return [];
       return res.data || [];
+    },
+
+    async listUserNotifications({ userId, username, sinceId = 0, limit = 25 }) {
+      const uid = userId != null ? Number(userId) : null;
+      const uname = username ? String(username).trim() : '';
+      let query = supabase
+        .from('admin_logs')
+        .select('id, action, target_user_id, target_username, amount, reason, created_at')
+        .in('action', ['add_points', 'remove_points', 'send_message'])
+        .order('id', { ascending: false })
+        .limit(Math.min(100, limit));
+
+      if (sinceId > 0) query = query.gt('id', Number(sinceId));
+      if (uname) query = query.ilike('target_username', uname);
+      else if (uid) query = query.eq('target_user_id', uid);
+      else return [];
+
+      const res = await query;
+      if (res.error) return [];
+      return (res.data || []).map((l) => ({
+        id: l.id,
+        action: l.action,
+        target_user_id: l.target_user_id,
+        target_username: l.target_username,
+        amount: l.amount != null ? Number(l.amount) : 0,
+        reason: l.reason || null,
+        created_at: l.created_at,
+      }));
     },
   };
 }

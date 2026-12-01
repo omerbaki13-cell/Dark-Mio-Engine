@@ -248,7 +248,11 @@ app.get('/profile/:id', rateLimit, asyncRoute(async (req, res) => {
   const user = await db.getUser(req.params.id);
   if (!user) return bad(res, 404, 'Kullanici bulunamadi');
 
-  const stats = await db.userStats(user.id);
+  const sinceId = Math.max(0, Number(req.query.since_id || 0));
+  const [stats, notifications] = await Promise.all([
+    db.userStats(user.id),
+    db.listUserNotifications({ userId: user.id, username: user.username, sinceId, limit: 20 }),
+  ]);
   res.json({
     success: true,
     user_id: user.id,
@@ -257,6 +261,7 @@ app.get('/profile/:id', rateLimit, asyncRoute(async (req, res) => {
     songs_played: stats.songs_played || 0,
     best_score: stats.best_score || 0,
     last_played: stats.last_played || null,
+    notifications,
   });
 }));
 
@@ -269,7 +274,11 @@ app.get('/profile', rateLimit, asyncRoute(async (req, res) => {
   const user = await db.findUserByUsername(username);
   if (!user) return bad(res, 404, 'Kullanici bulunamadi');
 
-  const stats = await db.userStats(user.id);
+  const sinceId = Math.max(0, Number(req.query.since_id || 0));
+  const [stats, notifications] = await Promise.all([
+    db.userStats(user.id),
+    db.listUserNotifications({ userId: user.id, username: user.username, sinceId, limit: 20 }),
+  ]);
   res.json({
     success: true,
     user_id: user.id,
@@ -278,6 +287,36 @@ app.get('/profile', rateLimit, asyncRoute(async (req, res) => {
     songs_played: stats.songs_played || 0,
     best_score: stats.best_score || 0,
     last_played: stats.last_played || null,
+    notifications,
+  });
+}));
+
+// Oyuncunun admin tarafindan gonderilen puan / mesaj bildirimlerini cektigi uc
+app.get('/notifications', rateLimit, asyncRoute(async (req, res) => {
+  const username = String(req.query.username || '').trim();
+  const userId = req.query.user_id != null ? Number(req.query.user_id) : null;
+  const sinceId = Math.max(0, Number(req.query.since_id || 0));
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+
+  if (!username && !userId) return bad(res, 400, 'username veya user_id gerekli');
+
+  let user = null;
+  if (username && USERNAME_RE.test(username)) user = await db.findUserByUsername(username);
+  else if (userId) user = await db.getUser(userId);
+
+  const notifications = await db.listUserNotifications({
+    userId: user ? user.id : userId,
+    username: user ? user.username : username,
+    sinceId,
+    limit,
+  });
+
+  res.json({
+    success: true,
+    points: user ? Number(user.points || 0) : null,
+    user_id: user ? user.id : userId,
+    username: user ? user.username : username,
+    notifications,
   });
 }));
 
@@ -339,26 +378,37 @@ app.delete('/users/:id', requireAdmin, asyncRoute(async (req, res) => {
   res.json({ success: true, deleted_user_id: user.id, username: user.username });
 }));
 
-/* --------------------------- yonetim: puan -------------------------- */
+/* --------------------------- yonetim: puan & mesaj ------------------ */
 
 async function applyPoints(req, res, userId) {
   const body = req.body || {};
-  const amount = Number(body.amount);
-  if (!Number.isFinite(amount) || amount === 0) return bad(res, 400, 'amount sifirdan farkli bir sayi olmali');
-  if (Math.abs(amount) > 100000) return bad(res, 400, 'amount cok buyuk');
+  const rawAmount = body.amount != null ? Number(body.amount) : 0;
+  const message = String(body.reason != null ? body.reason : (body.message || '')).trim().slice(0, 200) || null;
+
+  if (!Number.isFinite(rawAmount)) return bad(res, 400, 'amount gecersiz sayi');
+  if (rawAmount === 0 && !message) {
+    return bad(res, 400, 'Puan eklemeden bildirim gondermek icin bir mesaj yazin');
+  }
+  if (Math.abs(rawAmount) > 100000) return bad(res, 400, 'amount cok buyuk');
 
   const user = await db.getUser(userId);
   if (!user) return bad(res, 404, 'Kullanici bulunamadi');
 
-  const next = await db.addPoints(user.id, amount);
-  if (next == null) return bad(res, 404, 'Kullanici bulunamadi');
+  let next = Number(user.points || 0);
+  let action = 'send_message';
 
-  await db.logAction({
-    action: amount > 0 ? 'add_points' : 'remove_points',
+  if (rawAmount !== 0) {
+    next = await db.addPoints(user.id, rawAmount);
+    if (next == null) return bad(res, 404, 'Kullanici bulunamadi');
+    action = rawAmount > 0 ? 'add_points' : 'remove_points';
+  }
+
+  const logRow = await db.logAction({
+    action,
     target_user_id: user.id,
     target_username: user.username,
-    amount,
-    reason: String(body.reason || '').slice(0, 200) || null,
+    amount: rawAmount,
+    reason: message,
     admin_ip: req.ip,
   });
 
@@ -367,12 +417,48 @@ async function applyPoints(req, res, userId) {
     user_id: user.id,
     username: user.username,
     points: next,
-    change: amount,
+    change: rawAmount,
+    message,
+    action,
+    notification_id: logRow && logRow.id ? logRow.id : null,
+  });
+}
+
+async function sendAdminMessage(req, res, userId) {
+  const body = req.body || {};
+  const message = String(body.message != null ? body.message : (body.reason || '')).trim().slice(0, 200);
+  if (!message) return bad(res, 400, 'Mesaj metni gerekli');
+
+  let user = null;
+  if (userId != null) user = await db.getUser(userId);
+  else if (body.username) user = await db.findUserByUsername(String(body.username).trim());
+  if (!user) return bad(res, 404, 'Kullanici bulunamadi');
+
+  const logRow = await db.logAction({
+    action: 'send_message',
+    target_user_id: user.id,
+    target_username: user.username,
+    amount: 0,
+    reason: message,
+    admin_ip: req.ip,
+  });
+
+  res.json({
+    success: true,
+    user_id: user.id,
+    username: user.username,
+    points: Number(user.points || 0),
+    change: 0,
+    message,
+    action: 'send_message',
+    notification_id: logRow && logRow.id ? logRow.id : null,
   });
 }
 
 app.post('/points', requireAdmin, asyncRoute((req, res) => applyPoints(req, res, (req.body || {}).user_id)));
 app.post('/users/:id/points', requireAdmin, asyncRoute((req, res) => applyPoints(req, res, req.params.id)));
+app.post('/admin/message', requireAdmin, asyncRoute((req, res) => sendAdminMessage(req, res, (req.body || {}).user_id)));
+app.post('/users/:id/message', requireAdmin, asyncRoute((req, res) => sendAdminMessage(req, res, req.params.id)));
 
 /* --------------------------- yonetim: loglar ------------------------ */
 

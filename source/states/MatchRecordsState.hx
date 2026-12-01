@@ -84,13 +84,13 @@ class MatchRecordsState extends MusicBeatState
 		detailTxt.scrollFactor.set();
 		add(detailTxt);
 
-		emptyTxt = new FlxText(0, 300, FlxG.width, Language.getPhrase('match_records_empty', 'Henüz kayıtlı maç yok.\nBir şarkı bitir, burada görünsün!'), 26);
+		emptyTxt = new FlxText(0, 300, FlxG.width, Language.getPhrase('match_records_empty', 'Henüz kayitli maç yok.\nBir sarki bitir, burada görünsün!'), 26);
 		emptyTxt.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		emptyTxt.scrollFactor.set();
 		emptyTxt.visible = false;
 		add(emptyTxt);
 
-		hintTxt = new FlxText(0, FlxG.height - 34, FlxG.width, Language.getPhrase('match_records_hint', 'GERİ: Menü   |   ONAY: Tekrar gönder   |   SIFIRLA: Yenile'), 15);
+		hintTxt = new FlxText(0, FlxG.height - 34, FlxG.width, Language.getPhrase('match_records_hint', 'GERI: Menü   |   ONAY: Tekrar gönder   |   SIFIRLA: Yenile'), 15);
 		hintTxt.setFormat(Paths.font('vcr.ttf'), 15, FlxColor.GRAY, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		hintTxt.scrollFactor.set();
 		add(hintTxt);
@@ -107,7 +107,7 @@ class MatchRecordsState extends MusicBeatState
 	function buildHeader():String
 	{
 		return '#   '
-			+ Language.getPhrase('match_records_song', 'ŞARKI').rpad(' ', 25).substr(0, 25)
+			+ Language.getPhrase('match_records_song', 'SARKI').rpad(' ', 25).substr(0, 25)
 			+ Language.getPhrase('match_records_score', 'SKOR').lpad(' ', 8)
 			+ Language.getPhrase('match_records_combo', 'KOMBO').lpad(' ', 7)
 			+ Language.getPhrase('match_records_points', 'PUAN').lpad(' ', 6)
@@ -125,7 +125,7 @@ class MatchRecordsState extends MusicBeatState
 			if(code.length > 26) code = code.substr(0, 26);
 			return Language.getPhrase('match_records_error', 'HATA') + code;
 		}
-		return Language.getPhrase('match_records_pending', 'BEKLİYOR');
+		return Language.getPhrase('match_records_pending', 'BEKLIYOR');
 	}
 
 	function buildRow(index:Int, rec:Dynamic):String
@@ -169,7 +169,7 @@ class MatchRecordsState extends MusicBeatState
 
 		var lines:Array<String> = [];
 
-		lines.push(Language.getPhrase('match_records_detail_points', 'PUAN: +{1}   |   SEBEP: {2}   |   EŞİK: {3}',
+		lines.push(Language.getPhrase('match_records_detail_points', 'PUAN: +{1}   |   SEBEP: {2}   |   ESIK: {3}',
 			[Std.string(rec.points), pointsReasonText(rec), Std.string(rec.milestones)]));
 
 		// Hangi komboda kaç puan alındı
@@ -259,12 +259,21 @@ class MatchRecordsState extends MusicBeatState
 		}
 	}
 
+	var lastPendingCount:Int = -1;
+	var lastSyncCode:Int = -1;
+
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
 
 		// Arka plandaki gönderim sonuçlarını işle
 		backend.MatchRecords.tick();
+		if (backend.MatchRecords.pendingCount() != lastPendingCount || backend.MatchRecords.lastSyncStatus != lastSyncCode)
+		{
+			lastPendingCount = backend.MatchRecords.pendingCount();
+			lastSyncCode = backend.MatchRecords.lastSyncStatus;
+			reloadData();
+		}
 
 		if (controls.UI_UP_P)
 			changeSelection(-1);

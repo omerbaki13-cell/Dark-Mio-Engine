@@ -96,6 +96,7 @@
   .log-item .t{color:var(--muted);font-size:10.5px}
   .tag{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.5px;margin-right:6px}
   .tag.add{background:rgba(95,224,138,.15);color:var(--ok)}
+  .tag.msg{background:rgba(155,109,255,.22);color:var(--accent2)}
   .tag.remove{background:rgba(255,107,107,.15);color:var(--danger)}
   .tag.del{background:rgba(255,107,107,.2);color:#ffb3b3}
 
@@ -142,7 +143,7 @@
       <p class="muted">Yönetim anahtarı (ADMIN_KEY) sunucuda tanımlı olmalı. Anahtar bu cihazda saklanır, hiçbir yere gönderilmez.</p>
       <div style="margin-top:14px">
         <label>SUNUCU ADRESİ</label>
-        <input id="gateServer" placeholder="https://dark-engine-service.onrender.com" autocomplete="off" spellcheck="false" />
+        <input id="gateServer" placeholder="https://dark-mio-engine.onrender.com" autocomplete="off" spellcheck="false" />
       </div>
       <div style="margin-top:12px">
         <label>YÖNETİM ANAHTARI</label>
@@ -202,8 +203,8 @@
             <div style="margin:14px 0 4px" class="big-points" id="dPoints">0</div>
             <div class="muted" style="margin-bottom:12px">TOPLAM PUAN</div>
 
-            <label>PUAN MİKTARI</label>
-            <input id="amount" type="number" min="1" step="1" value="5" inputmode="numeric" />
+            <label>PUAN MİKTARI (sadece mesaj için 0 bırakabilirsin)</label>
+            <input id="amount" type="number" min="0" step="1" value="5" inputmode="numeric" />
             <div class="quick">
               <button class="sm gold" data-quick="1">+1</button>
               <button class="sm gold" data-quick="5">+5</button>
@@ -213,12 +214,13 @@
               <button class="sm ghost" data-quick="-5">-5</button>
             </div>
             <div style="margin-top:12px">
-              <label>SEBEP (isteğe bağlı)</label>
-              <input id="reason" placeholder="örn. etkinlik ödülü" maxlength="200" />
+              <label>MESAJ / SEBEP (oyuncuya bildirim olarak görünür)</label>
+              <input id="reason" placeholder="örn. tebrikler / etkinlik ödülü" maxlength="200" />
             </div>
             <div class="btn-row">
               <button id="giveBtn">Puan Ver</button>
               <button id="takeBtn" class="ghost">Puan Düşür</button>
+              <button id="msgBtn" class="gold">Mesaj Bildirimi Gönder</button>
             </div>
           </div>
 
@@ -301,7 +303,7 @@
     const saved = localStorage.getItem(LS.server);
     if (saved) return saved.replace(/\/+$/, '');
     if (location.protocol.startsWith('http')) return location.origin;
-    return 'https://dark-engine-service.onrender.com';
+    return 'https://dark-mio-engine.onrender.com';
   })();
 
   const state = {
@@ -323,7 +325,7 @@
     statUsers: $('statUsers'), statPoints: $('statPoints'), statTop: $('statTop'),
     search: $('search'), limit: $('limit'), reload: $('reload'), userList: $('userList'), listNote: $('listNote'),
     detail: $('detail'), dName: $('dName'), dMeta: $('dMeta'), dPoints: $('dPoints'),
-    amount: $('amount'), reason: $('reason'), giveBtn: $('giveBtn'), takeBtn: $('takeBtn'),
+    amount: $('amount'), reason: $('reason'), giveBtn: $('giveBtn'), takeBtn: $('takeBtn'), msgBtn: $('msgBtn'),
     iId: $('iId'), iName: $('iName'), iPoints: $('iPoints'), iSongs: $('iSongs'), iBest: $('iBest'), iCreated: $('iCreated'),
     deleteConfirm: $('deleteConfirm'), deleteBtn: $('deleteBtn'),
     serverLogs: $('serverLogs'), localLogs: $('localLogs'), reloadLogs: $('reloadLogs'), clearLocal: $('clearLocal'),
@@ -446,13 +448,25 @@
       const b = opts.body || {};
       const u = mockState.users.find((x) => x.user_id === Number(b.user_id));
       if (!u) throw Object.assign(new Error('Kullanıcı bulunamadı'), { status: 404 });
-      u.points = Math.max(0, u.points + Number(b.amount || 0));
+      const amt = Number(b.amount || 0);
+      if (amt !== 0) u.points = Math.max(0, u.points + amt);
       mockState.logs.unshift({
-        action: Number(b.amount) > 0 ? 'add_points' : 'remove_points',
-        target_username: u.username, amount: Number(b.amount), reason: b.reason || null,
+        action: amt === 0 ? 'send_message' : (amt > 0 ? 'add_points' : 'remove_points'),
+        target_username: u.username, amount: amt, reason: b.reason || b.message || null,
         created_at: new Date().toISOString(),
       });
-      return { success: true, points: u.points, username: u.username };
+      return { success: true, points: u.points, username: u.username, change: amt };
+    }
+    if (path === '/admin/message' && method === 'POST') {
+      const b = opts.body || {};
+      const u = mockState.users.find((x) => x.user_id === Number(b.user_id));
+      if (!u) throw Object.assign(new Error('Kullanıcı bulunamadı'), { status: 404 });
+      mockState.logs.unshift({
+        action: 'send_message',
+        target_username: u.username, amount: 0, reason: b.message || b.reason || null,
+        created_at: new Date().toISOString(),
+      });
+      return { success: true, points: u.points, username: u.username, change: 0 };
     }
     if (path.startsWith('/admin/logs')) return { logs: mockState.logs.slice(0, 50) };
     if (path.startsWith('/admin/summary')) {
@@ -639,37 +653,82 @@
     el.deleteConfirm.placeholder = u.username;
   }
 
-  /* -------------------------------- puan --------------------------------- */
+  /* -------------------------------- puan & mesaj ------------------------- */
 
   async function changePoints(sign) {
     const u = state.selected;
     if (!u) return;
-    const amount = Math.abs(Number(el.amount.value) || 0);
-    if (!amount) { toast('Puan miktarı gir', 'err'); return; }
+    const rawAmount = Math.abs(Number(el.amount.value) || 0);
+    const msg = el.reason.value.trim();
 
-    const delta = sign * amount;
+    if (rawAmount === 0 && sign > 0 && msg) {
+      return sendNotificationOnly();
+    }
+    if (!rawAmount) { toast('Puan miktarı gir (veya sadece mesaj için "Mesaj Bildirimi Gönder"e bas)', 'err'); return; }
+
+    const delta = sign * rawAmount;
     const label = delta > 0 ? '+' + delta : String(delta);
 
-    el.giveBtn.disabled = el.takeBtn.disabled = true;
+    el.giveBtn.disabled = el.takeBtn.disabled = el.msgBtn.disabled = true;
     try {
       const res = await api('/points', {
         method: 'POST',
-        body: { user_id: u.user_id, amount: delta, reason: el.reason.value.trim() || null },
+        body: { user_id: u.user_id, amount: delta, reason: msg || null },
       });
-      toast(u.username + ': ' + label + ' puan → toplam ' + res.points, 'ok');
-      pushLocalLog({ action: delta > 0 ? 'add_points' : 'remove_points', username: u.username, amount: delta, reason: el.reason.value.trim() || null });
+      toast(u.username + ': ' + label + ' puan → toplam ' + res.points + (msg ? ' · "' + msg + '"' : ''), 'ok');
+      pushLocalLog({ action: delta > 0 ? 'add_points' : 'remove_points', username: u.username, amount: delta, reason: msg || null });
       el.reason.value = '';
       await Promise.all([selectUser(u.user_id), loadSummary(), loadLogs()]);
     } catch (e) {
       toast(e.message, 'err');
       pushLocalLog({ action: 'error', username: u.username, amount: delta, reason: e.message });
     } finally {
-      el.giveBtn.disabled = el.takeBtn.disabled = false;
+      el.giveBtn.disabled = el.takeBtn.disabled = el.msgBtn.disabled = false;
+    }
+  }
+
+  async function sendNotificationOnly() {
+    const u = state.selected;
+    if (!u) return;
+    const msg = el.reason.value.trim();
+    if (!msg) {
+      toast('Gönderilecek mesajı yazın', 'err');
+      el.reason.focus();
+      return;
+    }
+
+    el.giveBtn.disabled = el.takeBtn.disabled = el.msgBtn.disabled = true;
+    try {
+      try {
+        await api('/admin/message', {
+          method: 'POST',
+          body: { user_id: u.user_id, username: u.username, message: msg },
+        });
+      } catch (innerErr) {
+        if (innerErr && innerErr.status === 404) {
+          await api('/points', {
+            method: 'POST',
+            body: { user_id: u.user_id, amount: 0, reason: msg },
+          });
+        } else {
+          throw innerErr;
+        }
+      }
+      toast(u.username + ' kullanıcısına mesaj bildirimi gönderildi', 'ok');
+      pushLocalLog({ action: 'send_message', username: u.username, amount: 0, reason: msg });
+      el.reason.value = '';
+      await loadLogs();
+    } catch (e) {
+      toast(e.message, 'err');
+      pushLocalLog({ action: 'error', username: u.username, amount: 0, reason: e.message });
+    } finally {
+      el.giveBtn.disabled = el.takeBtn.disabled = el.msgBtn.disabled = false;
     }
   }
 
   el.giveBtn.onclick = () => changePoints(1);
   el.takeBtn.onclick = () => changePoints(-1);
+  el.msgBtn.onclick = () => sendNotificationOnly();
   document.querySelectorAll('[data-quick]').forEach((btn) => {
     btn.onclick = () => {
       const v = Number(btn.dataset.quick);
@@ -751,9 +810,11 @@
     el.localLogs.innerHTML = logs.map((l) => {
       let tag = '<span class="tag add">PUAN +</span>';
       if (l.action === 'delete_user') tag = '<span class="tag del">SİLME</span>';
+      else if (l.action === 'send_message') tag = '<span class="tag msg">MESAJ</span>';
       else if (l.action === 'error') tag = '<span class="tag del">HATA</span>';
       else if (Number(l.amount) < 0) tag = '<span class="tag remove">PUAN −</span>';
-      const amount = l.amount != null ? ' (' + (Number(l.amount) > 0 ? '+' : '') + l.amount + ')' : '';
+      const showAmt = l.amount != null && Number(l.amount) !== 0;
+      const amount = showAmt ? ' (' + (Number(l.amount) > 0 ? '+' : '') + l.amount + ')' : '';
       return '<div class="log-item">' + tag +
         '<strong>' + escapeHtml(l.username || '—') + '</strong>' + escapeHtml(amount) +
         (l.reason ? '<div class="t">' + escapeHtml(l.reason) + '</div>' : '') +
@@ -774,8 +835,10 @@
       el.serverLogs.innerHTML = logs.map((l) => {
         let tag = '<span class="tag add">PUAN +</span>';
         if (l.action === 'delete_user') tag = '<span class="tag del">SİLME</span>';
-        else if (l.action === 'remove_points') tag = '<span class="tag remove">PUAN −</span>';
-        const amount = l.amount != null ? ' (' + (Number(l.amount) > 0 ? '+' : '') + l.amount + ')' : '';
+        else if (l.action === 'send_message' || (l.amount != null && Number(l.amount) === 0)) tag = '<span class="tag msg">MESAJ</span>';
+        else if (l.action === 'remove_points' || Number(l.amount) < 0) tag = '<span class="tag remove">PUAN −</span>';
+        const showAmt = l.amount != null && Number(l.amount) !== 0;
+        const amount = showAmt ? ' (' + (Number(l.amount) > 0 ? '+' : '') + l.amount + ')' : '';
         return '<div class="log-item">' + tag +
           '<strong>' + escapeHtml(l.target_username || l.username || '—') + '</strong>' + escapeHtml(amount) +
           (l.reason ? '<div class="t">' + escapeHtml(l.reason) + '</div>' : '') +

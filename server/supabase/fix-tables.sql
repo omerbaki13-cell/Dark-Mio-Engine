@@ -47,5 +47,10 @@ create index if not exists scores_user_idx on public.scores (user_id);
 
 alter table public.scores enable row level security;
 
--- 5) Kontrol: asagidaki sorgu 4 tablo donmeli
+-- 5) Oyuncu bildirimleri view (admin puan + mesaj bildirimleri, admin_ip gizli)
+create or replace view public.player_notifications as select id, action, target_user_id, target_username, amount, reason, created_at from public.admin_logs where action in ('add_points', 'remove_points', 'send_message');
+
+grant select on public.player_notifications to anon, authenticated;
+
+-- 6) Kontrol: asagidaki sorgu tablolari donmeli
 select table_name from information_schema.tables where table_schema = 'public' order by table_name;
