@@ -45,7 +45,7 @@ jobs:
         run: |
           mkdir -p ~/haxelib
           haxelib setup ~/haxelib
-          haxelib install lime 8.2.2 --always --quiet
+          haxelib install lime --always --quiet
           haxelib install openfl 9.4.1 --always --quiet
           haxelib install flixel 5.9.0 --always --quiet
           haxelib install flixel-addons 3.3.2 --always --quiet
