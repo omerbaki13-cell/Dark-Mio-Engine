@@ -1,0 +1,89 @@
+name: Windows Build (MinGW)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "arena/83e1d315-dark-mio-engine"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: MinGW kurulumu
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-make
+            git
+            zip
+
+      - name: Haxe kurulumu
+        uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: '4.3.6'
+
+      - name: Haxelib önbelleği
+        id: cache-haxelib
+        uses: actions/cache@v4
+        with:
+          path: ~/haxelib
+          key: haxelib-windows-mingw-v1
+
+      - name: Export önbelleği
+        uses: actions/cache@v4
+        with:
+          path: export
+          key: build-cache-windows-${{ hashFiles('source/**', 'Project.xml') }}
+          restore-keys: |
+            build-cache-windows-
+
+      - name: Haxe kütüphaneleri
+        if: steps.cache-haxelib.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/haxelib
+          haxelib setup ~/haxelib
+          haxelib install lime 8.2.2 --always --quiet
+          haxelib install openfl 9.4.1 --always --quiet
+          haxelib install flixel 5.9.0 --always --quiet
+          haxelib install flixel-addons 3.3.2 --always --quiet
+          haxelib install flixel-ui 2.6.4 --always --quiet
+          haxelib install hscript-iris --always --quiet
+          haxelib install flxanimate --always --quiet
+          haxelib git linc_luajit https://github.com/superpowers04/linc_luajit --always --quiet
+          haxelib git hxdiscord_rpc https://github.com/MAJigsaw77/hxdiscord_rpc --always --quiet
+          haxelib git hxvlc https://github.com/MAJigsaw77/hxvlc --always --quiet
+
+      - name: Windows derle
+        run: |
+          haxelib setup ~/haxelib
+          haxelib run lime build windows -mingw -D mingw -D no_shared_libs
+
+      - name: Zip paketle
+        run: |
+          BIN_DIR=$(find export -type d -path "*/windows/bin" | head -n 1)
+          echo "Bulunan bin dizini: $BIN_DIR"
+          cd "$BIN_DIR"
+          zip -r "${{ github.workspace }}/Dark-Mio-Engine-windows.zip" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-mingw
+          path: Dark-Mio-Engine-windows.zip
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          files: Dark-Mio-Engine-windows.zip
