@@ -61,6 +61,7 @@ jobs:
           haxelib install hxcpp-debug-server || true
 
       - name: Lime ve Android ayarı
+        if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
           haxelib setup ~/haxelib
           cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml
