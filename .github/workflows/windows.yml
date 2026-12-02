@@ -30,7 +30,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/haxelib
-          key: haxelib-windows-linux-mingw-v4
+          key: haxelib-windows-linux-mingw-v5
 
       - name: Export önbelleği
         uses: actions/cache@v4
