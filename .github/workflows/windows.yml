@@ -10,24 +10,15 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: msys2 {0}
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
       - name: MinGW kurulumu
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-make
-            git
-            zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 zip
 
       - name: Haxe kurulumu
         uses: krdlab/setup-haxe@v1
@@ -39,15 +30,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/haxelib
-          key: haxelib-windows-mingw-v1
+          key: haxelib-windows-linux-mingw-v1
 
       - name: Export önbelleği
         uses: actions/cache@v4
         with:
           path: export
-          key: build-cache-windows-${{ hashFiles('source/**', 'Project.xml') }}
+          key: build-cache-windows-linux-${{ hashFiles('source/**', 'Project.xml') }}
           restore-keys: |
-            build-cache-windows-
+            build-cache-windows-linux-
 
       - name: Haxe kütüphaneleri
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
