@@ -28,7 +28,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/haxelib
-          key: haxelib-windows-linux-mingw-v6
+          key: haxelib-windows-linux-mingw-v7
 
       - name: Export önbelleği
         uses: actions/cache@v4
@@ -54,6 +54,14 @@ jobs:
           haxelib git linc_luajit https://github.com/superpowers04/linc_luajit --always --quiet
           haxelib git hxdiscord_rpc https://github.com/MAJigsaw77/hxdiscord_rpc --always --quiet
           haxelib git hxvlc https://github.com/MAJigsaw77/hxvlc --always --quiet
+
+      - name: Lime kurulum
+        run: |
+          haxelib run lime setup -y
+
+      - name: Lime windows yeniden derle
+        run: |
+          haxelib run lime rebuild windows
 
       - name: Windows derle
         run: |
