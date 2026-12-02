@@ -30,7 +30,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/haxelib
-          key: haxelib-windows-linux-mingw-v1
+          key: haxelib-windows-linux-mingw-v2
 
       - name: Export önbelleği
         uses: actions/cache@v4
@@ -50,6 +50,7 @@ jobs:
           haxelib install flixel 5.9.0 --always --quiet
           haxelib install flixel-addons 3.3.2 --always --quiet
           haxelib install flixel-ui 2.6.4 --always --quiet
+          haxelib install tjson 1.4.0 --always --quiet
           haxelib install hscript-iris --always --quiet
           haxelib install flxanimate --always --quiet
           haxelib git linc_luajit https://github.com/superpowers04/linc_luajit --always --quiet
