@@ -31,6 +31,17 @@ jobs:
           path: ~/haxelib
           key: haxelib-android-universal-v1
 
+      - name: C++ ve Gradle önbelleği
+        uses: actions/cache@v4
+        with:
+          path: |
+            export/release/android/obj
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: build-cache-universal-${{ hashFiles('source/**', 'Project.xml') }}
+          restore-keys: |
+            build-cache-universal-
+
       - name: Haxe kütüphaneleri
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
@@ -51,6 +62,7 @@ jobs:
 
       - name: Lime ve Android ayarı
         run: |
+          haxelib setup ~/haxelib
           cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml
           haxelib run lime setup -y
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;25.2.9519653" >/dev/null
@@ -63,14 +75,15 @@ jobs:
           export ANDROID_NDK_ROOT=$NDK
           export NDK_ROOT=$NDK
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
-          if [ -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ]; then cp -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-v7.a; fi
+          cd ~/haxelib/linc_luajit/git && ./build.sh android armv7 || true
+          cd ~/haxelib/linc_luajit/git && ./build.sh android x86 || true
           find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
-          haxelib run lime rebuild android -Dvorbis-pic
+          haxelib run lime rebuild android -arm64 -armv7 -x86 -Dvorbis-pic
 
       - name: APK derle
         run: |
           set -x
-          haxelib run lime build android -release || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
+          haxelib run lime build android -arm64 -armv7 -x86 -release || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
 
       - uses: actions/upload-artifact@v4
         with:
