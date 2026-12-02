@@ -43,7 +43,7 @@ jobs:
         run: |
           mkdir -p ~/haxelib
           haxelib setup ~/haxelib
-          haxelib git lime https://github.com/Mio-Engine/lime-kitty --always --quiet
+          haxelib git lime https://github.com/kittycathy233/lime --always --quiet
           haxelib install openfl 9.4.1 --always --quiet
           haxelib install flixel 5.9.0 --always --quiet
           haxelib install flixel-addons 3.3.2 --always --quiet
