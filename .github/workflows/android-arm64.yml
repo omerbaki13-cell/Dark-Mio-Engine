@@ -91,6 +91,7 @@ jobs:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
           set -x
+          haxelib setup ~/haxelib
           haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
 
       - uses: actions/upload-artifact@v4

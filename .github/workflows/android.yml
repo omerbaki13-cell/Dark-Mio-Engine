@@ -84,6 +84,7 @@ jobs:
       - name: APK derle
         run: |
           set -x
+          haxelib setup ~/haxelib
           haxelib run lime build android -arm64 -armv7 -x86 -release || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
 
       - uses: actions/upload-artifact@v4
