@@ -1,8 +1,6 @@
 name: Android Build (Universal)
 on:
   workflow_dispatch:
-  push:
-    branches: [main, "arena/**"]
 
 permissions:
   contents: write
@@ -28,8 +26,10 @@ jobs:
         id: cache-haxelib
         uses: actions/cache@v4
         with:
-          path: ~/haxelib
-          key: haxelib-android-universal-v1
+          path: |
+            ~/haxelib
+            ~/.lime
+          key: haxelib-android-universal-v2
 
       - name: C++ ve Gradle önbelleği
         uses: actions/cache@v4
@@ -84,6 +84,7 @@ jobs:
       - name: APK derle
         run: |
           set -x
+          haxelib setup ~/haxelib
           haxelib run lime build android -arm64 -armv7 -x86 -release || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
 
       - uses: actions/upload-artifact@v4
