@@ -2,8 +2,6 @@ name: Windows Build (MinGW)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, "arena/83e1d315-dark-mio-engine"]
 
 permissions:
   contents: write
