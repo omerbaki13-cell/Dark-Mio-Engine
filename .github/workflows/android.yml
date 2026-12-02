@@ -31,6 +31,17 @@ jobs:
           path: ~/haxelib
           key: haxelib-android-universal-v1
 
+      - name: C++ ve Gradle önbelleği
+        uses: actions/cache@v4
+        with:
+          path: |
+            export/release/android/obj
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: build-cache-universal-${{ hashFiles('source/**', 'Project.xml') }}
+          restore-keys: |
+            build-cache-universal-
+
       - name: Haxe kütüphaneleri
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
