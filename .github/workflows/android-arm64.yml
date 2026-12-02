@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            export/release/android/obj
+            export
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: build-cache-arm64-${{ hashFiles('source/**', 'Project.xml') }}

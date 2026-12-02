@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.hxcpp_cache
+            export
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: build-cache-universal-${{ hashFiles('source/**', 'Project.xml') }}
