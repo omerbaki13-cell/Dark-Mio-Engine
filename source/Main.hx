@@ -192,7 +192,7 @@ class Main extends Sprite
 		#end
 
 		#if (lime >= "8.3.0")
-//		Application.current.window.vsync = ClientPrefs.data.vsync;
+trace("vsync devre disi");
 		#end
 
 		// shader coords fix
