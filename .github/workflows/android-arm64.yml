@@ -86,6 +86,8 @@ jobs:
           haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
       - name: APK derle
+        env:
+          HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
           set -x
           haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
