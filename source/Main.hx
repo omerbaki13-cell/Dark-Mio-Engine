@@ -191,9 +191,7 @@ class Main extends Sprite
 		LimeSystem.allowScreenTimeout = ClientPrefs.data.screensaver;
 		#end
 
-		#if (lime >= "8.3.0")
-		Application.current.window.vsync = ClientPrefs.data.vsync;
-		#end
+		//		Application.current.window.vsync = ClientPrefs.data.vsync;
 
 		// shader coords fix
 		FlxG.signals.gameResized.add(function (w, h) {

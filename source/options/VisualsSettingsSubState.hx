@@ -302,8 +302,6 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 
 	#if native
 	function onChangeVSync()
-		#if (lime >= "8.3.0")
-		lime.app.Application.current.window.vsync = ClientPrefs.data.vsync;
-		#end
+		//		lime.app.Application.current.window.vsync = ClientPrefs.data.vsync;
 	#end
 }
