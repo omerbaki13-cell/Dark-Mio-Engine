@@ -151,11 +151,10 @@
       </div>
       <div class="btn-row">
         <button id="gateConnect">Bağlan</button>
-        <button id="gateMock" class="ghost">Demo modu</button>
       </div>
       <div class="hint" id="gateHint"></div>
     </div>
-    <p class="muted" style="text-align:center;margin-top:14px"><a href="./leaderboard.html">← Liderlik tablosuna dön</a></p>
+    <p class="muted" style="text-align:center;margin-top:14px"><a href="./index.html">← Ana ekrana dön</a> · <a href="./leaderboard.html">Liderlik tablosu</a></p>
   </div>
 
   <!-- PANEL -->
@@ -523,14 +522,16 @@
   el.gateConnect.onclick = () => connect(el.gateServer.value.trim() || defaultServer, el.gateKey.value.trim());
   el.gateKey.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.gateConnect.click(); });
 
-  el.gateMock.onclick = async () => {
-    state.mock = true;
-    state.connected = true;
-    setStatus('demo modu', 'on');
-    openPanel();
-    toast('Demo modu: veriler sadece bu sekmede', 'ok');
-    await Promise.all([loadSummary(), loadUsers(), loadLogs()]);
-  };
+  if (el.gateMock) {
+    el.gateMock.onclick = async () => {
+      state.mock = true;
+      state.connected = true;
+      setStatus('demo modu', 'on');
+      openPanel();
+      toast('Demo modu: veriler sadece bu sekmede', 'ok');
+      await Promise.all([loadSummary(), loadUsers(), loadLogs()]);
+    };
+  }
 
   $('disconnect').onclick = (e) => {
     e.preventDefault();
@@ -868,10 +869,7 @@
   /* ------------------------------- başlangıç ------------------------------ */
 
   el.gateServer.value = defaultServer;
-  if (params.get('mock') === '1') {
-    el.gateHint.innerHTML = 'Demo modu aktif: sunucu gerekmez, örnek verilerle çalışır.';
-    el.gateMock.click();
-  } else if (state.key) {
+  if (state.key) {
     el.gateKey.value = state.key;
     el.gateHint.textContent = 'Kayıtlı anahtar bulundu, "Bağlan" ile devam edebilirsin.';
   } else if (location.protocol.startsWith('http')) {

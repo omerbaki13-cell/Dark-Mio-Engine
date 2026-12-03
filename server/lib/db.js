@@ -19,7 +19,13 @@
 
 function createMemoryDb() {
   const now = () => new Date().toISOString();
-  const users = new Map(); // id -> {id, username, password, points, created_at}
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const yesterdayStr = () => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  };
+  const users = new Map(); // id -> {id, username, password, points, daily_streak, last_daily_claim, created_at}
   const scores = []; // {id, user_id, score, song_name, created_at}
   const matches = new Map(); // match_id -> {user_id, points}
   const logs = []; // admin islem gecmisi
@@ -42,6 +48,8 @@ function createMemoryDb() {
       username: name,
       password: '$2a$10$oUq4zloWlPf8IeO2Oe.z4.bJXc74dhnL/bVb0IRv.bRKdm7yH347K',
       points: pts,
+      daily_streak: 0,
+      last_daily_claim: null,
       created_at: now(),
     });
   }
@@ -128,55 +136,6 @@ function createMemoryDb() {
       return { duplicate: false, points: u.points };
     },
 
-    /**
-     * Mac kaydini match_records tablosuna yazar.
-     * Tablo yoksa (PGRST205 / 404) hata firlatmaz; archived:false doner ve
-     * cagiran taraf kaydi baska yere yazabilir.
-     */
-    async saveMatchRecord(rec) {
-      const payload = {
-        match_id: rec.matchId,
-        username: rec.username || null,
-        user_id: Number(rec.userId) || null,
-        song: rec.song || null,
-        difficulty: rec.difficulty || null,
-        score: Number(rec.score) || 0,
-        max_combo: Number(rec.maxCombo) || 0,
-        misses: Number(rec.misses) || 0,
-        accuracy: rec.accuracy != null ? Number(rec.accuracy) : null,
-        points: Number(rec.points) || 0,
-        botplay: rec.botplay === true,
-        infinite_mode: rec.infiniteMode === true,
-        practice_mode: rec.practiceMode === true,
-        story_mode: rec.storyMode === true,
-        played_at: rec.playedAt || null,
-      };
-
-      const res = await supabase
-        .from('match_records')
-        .insert(payload)
-        .select('match_id');
-
-      if (res.error) {
-        if (res.error.code === '23505') return { archived: true, duplicate: true };
-        const msg = String(res.error.message || '');
-        const missing = res.error.code === 'PGRST205' || /could not find the table|relation .* does not exist/i.test(msg);
-        if (!missing) console.warn('[db] mac kaydi:', msg);
-        return { archived: false, missingTable: missing, error: msg };
-      }
-      return { archived: true };
-    },
-
-    async listMatchRecords(limit = 50) {
-      const res = await supabase
-        .from('match_records')
-        .select('match_id, username, song, difficulty, score, max_combo, points, played_at, created_at')
-        .order('created_at', { ascending: false })
-        .limit(Math.min(200, limit));
-      if (res.error) return [];
-      return res.data || [];
-    },
-
     async userStats(id) {
       const uid = Number(id);
       const mine = scores.filter((s) => s.user_id === uid);
@@ -256,6 +215,114 @@ function createMemoryDb() {
 
     async listLogs(limit = 50) {
       return logs.slice(0, limit);
+    },
+
+    async getDailyStatus(userId) {
+      const u = users.get(Number(userId));
+      if (!u) return null;
+      const today = todayStr();
+      const yesterday = yesterdayStr();
+      const last = u.last_daily_claim || null;
+      const claimedToday = last === today;
+      const currentStreak = last === today
+        ? Number(u.daily_streak || 1)
+        : (last === yesterday ? Number(u.daily_streak || 0) : 0);
+      const nextStreak = claimedToday ? currentStreak : ((currentStreak % 7) + 1);
+      const rewardTable = [5, 7, 10, 12, 15, 20, 35];
+      const nextReward = rewardTable[(nextStreak - 1) % rewardTable.length];
+      return {
+        can_claim: !claimedToday,
+        claimed_today: claimedToday,
+        streak: currentStreak,
+        next_streak: nextStreak,
+        next_reward: nextReward,
+        last_claim: last,
+        reward_table: rewardTable,
+      };
+    },
+
+    async claimDailyReward(userId) {
+      const u = users.get(Number(userId));
+      if (!u) return null;
+      const today = todayStr();
+      const yesterday = yesterdayStr();
+      if (u.last_daily_claim === today) {
+        return {
+          already_claimed: true,
+          streak: Number(u.daily_streak || 1),
+          reward: 0,
+          points: Number(u.points || 0),
+          last_claim: u.last_daily_claim,
+        };
+      }
+      const prevStreak = u.last_daily_claim === yesterday ? Number(u.daily_streak || 0) : 0;
+      const nextStreak = (prevStreak % 7) + 1;
+      const rewardTable = [5, 7, 10, 12, 15, 20, 35];
+      const reward = rewardTable[(nextStreak - 1) % rewardTable.length];
+      u.daily_streak = nextStreak;
+      u.last_daily_claim = today;
+      u.points = Math.max(0, Number(u.points || 0) + reward);
+      return {
+        already_claimed: false,
+        streak: nextStreak,
+        reward,
+        points: u.points,
+        last_claim: today,
+      };
+    },
+
+    async userQuests(userId, username) {
+      const uid = Number(userId);
+      const uname = username ? String(username).toLowerCase() : '';
+      const today = todayStr();
+      const todayScores = scores.filter(
+        (s) => s.user_id === uid && String(s.created_at || '').slice(0, 10) === today
+      );
+      const todayMatches = matchArchive.filter((m) => {
+        const sameUser = (m.user_id && Number(m.user_id) === uid) ||
+          (uname && String(m.username || '').toLowerCase() === uname);
+        const day = String(m.created_at || m.played_at || '').slice(0, 10);
+        return sameUser && day === today;
+      });
+      const songsToday = Math.max(todayScores.length, todayMatches.length);
+      const highAccToday = todayMatches.filter((m) => Number(m.accuracy || 0) >= 90).length;
+      const fullComboToday = todayMatches.filter((m) => Number(m.misses || 0) === 0 && Number(m.max_combo || 0) >= 20).length;
+      const bestComboToday = todayMatches.reduce((mx, m) => Math.max(mx, Number(m.max_combo || 0)), 0);
+
+      return [
+        {
+          id: 'daily_play_3',
+          title: 'Bugün 3 şarkı tamamla',
+          progress: Math.min(3, songsToday),
+          goal: 3,
+          reward: 10,
+          completed: songsToday >= 3,
+        },
+        {
+          id: 'daily_acc_90',
+          title: '%90+ doğrulukla 1 maç bitir',
+          progress: Math.min(1, highAccToday),
+          goal: 1,
+          reward: 15,
+          completed: highAccToday >= 1,
+        },
+        {
+          id: 'daily_fc_1',
+          title: 'Hiç Miss yapmadan (FC) 1 şarkı bitir',
+          progress: Math.min(1, fullComboToday),
+          goal: 1,
+          reward: 20,
+          completed: fullComboToday >= 1,
+        },
+        {
+          id: 'daily_combo_100',
+          title: 'Tek maçta 100+ komboya ulaş',
+          progress: Math.min(100, bestComboToday),
+          goal: 100,
+          reward: 15,
+          completed: bestComboToday >= 100,
+        },
+      ];
     },
 
     async listUserNotifications({ userId, username, sinceId = 0, limit = 25 }) {
@@ -612,6 +679,152 @@ function createSupabaseDb(url, serviceKey) {
         reason: l.reason || null,
         created_at: l.created_at,
       }));
+    },
+
+    async getDailyStatus(userId) {
+      const uid = Number(userId);
+      const res = await supabase
+        .from('users')
+        .select('id, points, daily_streak, last_daily_claim')
+        .eq('id', uid)
+        .maybeSingle();
+      if (res.error || !res.data) return null;
+
+      const u = res.data;
+      const today = new Date().toISOString().slice(0, 10);
+      const yd = new Date();
+      yd.setUTCDate(yd.getUTCDate() - 1);
+      const yesterday = yd.toISOString().slice(0, 10);
+
+      const last = u.last_daily_claim ? String(u.last_daily_claim).slice(0, 10) : null;
+      const claimedToday = last === today;
+      const currentStreak = claimedToday
+        ? Number(u.daily_streak || 1)
+        : (last === yesterday ? Number(u.daily_streak || 0) : 0);
+      const nextStreak = claimedToday ? currentStreak : ((currentStreak % 7) + 1);
+      const rewardTable = [5, 7, 10, 12, 15, 20, 35];
+      const nextReward = rewardTable[(nextStreak - 1) % rewardTable.length];
+
+      return {
+        can_claim: !claimedToday,
+        claimed_today: claimedToday,
+        streak: currentStreak,
+        next_streak: nextStreak,
+        next_reward: nextReward,
+        last_claim: last,
+        reward_table: rewardTable,
+      };
+    },
+
+    async claimDailyReward(userId) {
+      const uid = Number(userId);
+      const res = await supabase
+        .from('users')
+        .select('id, points, daily_streak, last_daily_claim')
+        .eq('id', uid)
+        .maybeSingle();
+      if (res.error || !res.data) return null;
+
+      const u = res.data;
+      const today = new Date().toISOString().slice(0, 10);
+      const yd = new Date();
+      yd.setUTCDate(yd.getUTCDate() - 1);
+      const yesterday = yd.toISOString().slice(0, 10);
+      const last = u.last_daily_claim ? String(u.last_daily_claim).slice(0, 10) : null;
+
+      if (last === today) {
+        return {
+          already_claimed: true,
+          streak: Number(u.daily_streak || 1),
+          reward: 0,
+          points: Number(u.points || 0),
+          last_claim: last,
+        };
+      }
+
+      const prevStreak = last === yesterday ? Number(u.daily_streak || 0) : 0;
+      const nextStreak = (prevStreak % 7) + 1;
+      const rewardTable = [5, 7, 10, 12, 15, 20, 35];
+      const reward = rewardTable[(nextStreak - 1) % rewardTable.length];
+      const nextPoints = Math.max(0, Number(u.points || 0) + reward);
+
+      const upd = await supabase
+        .from('users')
+        .update({ points: nextPoints, daily_streak: nextStreak, last_daily_claim: today })
+        .eq('id', uid);
+      if (upd.error) throw new Error(upd.error.message);
+
+      return {
+        already_claimed: false,
+        streak: nextStreak,
+        reward,
+        points: nextPoints,
+        last_claim: today,
+      };
+    },
+
+    async userQuests(userId, username) {
+      const uid = Number(userId);
+      const uname = username ? String(username).trim() : '';
+      const today = new Date().toISOString().slice(0, 10);
+      const startIso = today + 'T00:00:00.000Z';
+
+      const scoresRes = await supabase
+        .from('scores')
+        .select('id, score, created_at')
+        .eq('user_id', uid)
+        .gte('created_at', startIso);
+      const todayScores = scoresRes.error ? [] : (scoresRes.data || []);
+
+      let mq = supabase
+        .from('match_records')
+        .select('score, max_combo, misses, accuracy, created_at')
+        .gte('created_at', startIso)
+        .limit(100);
+      if (uname) mq = mq.ilike('username', uname);
+      else mq = mq.eq('user_id', uid);
+      const matchRes = await mq;
+      const todayMatches = matchRes.error ? [] : (matchRes.data || []);
+
+      const songsToday = Math.max(todayScores.length, todayMatches.length);
+      const highAccToday = todayMatches.filter((m) => Number(m.accuracy || 0) >= 90).length;
+      const fullComboToday = todayMatches.filter((m) => Number(m.misses || 0) === 0 && Number(m.max_combo || 0) >= 20).length;
+      const bestComboToday = todayMatches.reduce((mx, m) => Math.max(mx, Number(m.max_combo || 0)), 0);
+
+      return [
+        {
+          id: 'daily_play_3',
+          title: 'Bugün 3 şarkı tamamla',
+          progress: Math.min(3, songsToday),
+          goal: 3,
+          reward: 10,
+          completed: songsToday >= 3,
+        },
+        {
+          id: 'daily_acc_90',
+          title: '%90+ doğrulukla 1 maç bitir',
+          progress: Math.min(1, highAccToday),
+          goal: 1,
+          reward: 15,
+          completed: highAccToday >= 1,
+        },
+        {
+          id: 'daily_fc_1',
+          title: 'Hiç Miss yapmadan (FC) 1 şarkı bitir',
+          progress: Math.min(1, fullComboToday),
+          goal: 1,
+          reward: 20,
+          completed: fullComboToday >= 1,
+        },
+        {
+          id: 'daily_combo_100',
+          title: 'Tek maçta 100+ komboya ulaş',
+          progress: Math.min(100, bestComboToday),
+          goal: 100,
+          reward: 15,
+          completed: bestComboToday >= 100,
+        },
+      ];
     },
   };
 }

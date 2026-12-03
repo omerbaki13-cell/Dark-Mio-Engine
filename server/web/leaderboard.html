@@ -24,12 +24,13 @@
     padding:18px 14px 48px;
   }
   .wrap{max-width:920px;margin:0 auto}
-  header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-  .brand{display:flex;align-items:center;gap:10px}
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
   .logo{
-    width:38px;height:38px;border-radius:11px;flex:0 0 auto;
+    width:40px;height:40px;border-radius:11px;flex:0 0 auto;
     background:linear-gradient(145deg,var(--accent2),var(--accent));
-    display:grid;place-items:center;font-weight:800;font-size:18px;color:#fff;
+    border:2px solid rgba(255,211,77,.65);color:var(--gold);
+    display:grid;place-items:center;font-weight:900;font-size:15px;
     box-shadow:0 6px 18px rgba(120,80,200,.45);
   }
   .brand h1{font-size:18px;margin:0;letter-spacing:.5px}
@@ -40,6 +41,24 @@
   }
   .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 2.4s infinite}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  /* Cerezle kayitli hesap cubugu */
+  .me-bar{
+    background:linear-gradient(180deg,var(--card2),var(--card));
+    border:1px solid rgba(155,109,255,.45);border-radius:14px;padding:12px 14px;
+    margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  }
+  .me-info{font-size:12.5px}
+  .me-info strong{color:var(--gold)}
+  .me-form{display:flex;gap:7px;flex-wrap:wrap;align-items:center;width:100%}
+  .me-form input{
+    flex:1 1 130px;min-width:120px;background:#120b1d;border:1px solid var(--line);border-radius:9px;
+    color:var(--text);font-family:var(--mono);font-size:12.5px;padding:9px 11px;outline:none;
+  }
+  .me-form input:focus{border-color:var(--accent2)}
+  .me-msg{font-size:11.5px;width:100%;margin-top:4px}
+  .me-msg.err{color:var(--danger)}
+  .me-msg.ok{color:var(--ok)}
 
   .controls{
     display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px;
@@ -59,12 +78,13 @@
   }
   button{
     background:linear-gradient(145deg,var(--accent2),var(--accent));border:0;color:#fff;
-    border-radius:9px;padding:10px 16px;font-size:13px;font-weight:700;cursor:pointer;
+    border-radius:9px;padding:10px 15px;font-size:12.5px;font-weight:700;cursor:pointer;
     transition:filter .15s, transform .1s;
   }
   button:hover{filter:brightness(1.1)}
   button:active{transform:scale(.98)}
   button.ghost{background:#120b1d;border:1px solid var(--line);color:var(--text);font-weight:600}
+  button.danger{background:rgba(255,107,107,.16);border:1px solid rgba(255,107,107,.45);color:var(--danger)}
   button[disabled]{opacity:.5;cursor:not-allowed}
 
   /* podyum */
@@ -93,7 +113,7 @@
   .row{border-bottom:1px solid rgba(58,42,85,.55);font-size:13px;transition:background .15s}
   .row:last-child{border-bottom:0}
   .row:hover{background:rgba(155,109,255,.07)}
-  .row.me{background:rgba(255,211,77,.08);box-shadow:inset 3px 0 0 var(--gold)}
+  .row.me{background:rgba(255,211,77,.1);box-shadow:inset 3px 0 0 var(--gold)}
   .rank{font-weight:800;color:var(--muted)}
   .row:nth-child(2) .rank{color:var(--gold)}
   .row:nth-child(3) .rank{color:var(--silver)}
@@ -110,6 +130,7 @@
   .error code{display:block;margin-top:8px;font-size:11px;color:var(--muted);word-break:break-all}
   footer{text-align:center;color:var(--muted);font-size:11px;margin-top:20px;line-height:1.7}
   footer a{color:var(--accent2);text-decoration:none}
+  [hidden]{display:none !important}
 
   @media (max-width:560px){
     .thead,.row{grid-template-columns:42px 1fr 62px 62px;gap:6px;padding:10px}
@@ -125,15 +146,39 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="brand">
-      <div class="logo">M</div>
+    <a class="brand" href="./index.html">
+      <div class="logo">MW</div>
       <div>
         <h1>LİDERLİK TABLOSU</h1>
         <p id="serverLabel">Dark Mio Engine · toplam puan sıralaması</p>
       </div>
-    </div>
+    </a>
     <div class="live"><span class="dot"></span><span id="updated">yükleniyor…</span></div>
   </header>
+
+  <!-- Cerezle Hesap Girisi & Aktif Oyuncu Cubugu -->
+  <div class="me-bar">
+    <div id="meLoggedOut" class="me-form">
+      <span style="font-size:12px;color:var(--muted)">👤 Hesabınla giriş yap (çerezle kaydedilir):</span>
+      <input id="loginUser" placeholder="Kullanıcı adı" autocomplete="username" maxlength="24" />
+      <input id="loginPass" type="password" placeholder="Şifre" autocomplete="current-password" />
+      <button id="loginBtn">Giriş Yap</button>
+      <a href="./index.html" style="font-size:12px;color:var(--accent2);text-decoration:none;margin-left:auto">← Hesabım / Ana Ekran</a>
+      <div class="me-msg" id="loginMsg"></div>
+    </div>
+
+    <div id="meLoggedIn" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;width:100%" hidden>
+      <div class="me-info">
+        👤 <strong id="meName">—</strong> · Toplam: <strong id="mePts">0 P</strong>
+        <span id="meRankText" style="color:var(--muted)"></span>
+        <span style="font-size:10px;color:var(--ok);margin-left:6px">● çerezle kayıtlı</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a href="./index.html"><button type="button" class="ghost">Hesabım & Ödüller</button></a>
+        <button id="logoutBtn" class="danger">Çıkış</button>
+      </div>
+    </div>
+  </div>
 
   <div class="controls">
     <div class="search">
@@ -161,7 +206,7 @@
 
   <footer>
     <div id="autoNote">30 saniyede bir otomatik yenilenir</div>
-    <div>Dark Mio Engine · <a href="./admin.html">yönetim paneli</a></div>
+    <div>Dark Mio Engine · <a href="./index.html">hesabım</a> · <a href="./admin.html">yönetim paneli</a></div>
   </footer>
 </div>
 
@@ -169,9 +214,54 @@
 (function () {
   'use strict';
 
+  const COOKIE_NAME = 'mio_session';
+  const COOKIE_DAYS = 30;
   const params = new URLSearchParams(location.search);
-  const MOCK = params.get('mock') === '1';
-  const HIGHLIGHT = (params.get('user') || '').toLowerCase();
+
+  function setCookie(name, value, days) {
+    const d = new Date();
+    d.setTime(d.getTime() + days * 86400000);
+    document.cookie = name + '=' + encodeURIComponent(value) +
+      ';expires=' + d.toUTCString() + ';path=/;SameSite=Lax';
+  }
+
+  function getCookie(name) {
+    const target = name + '=';
+    const parts = document.cookie ? document.cookie.split(';') : [];
+    for (let i = 0; i < parts.length; i++) {
+      const c = parts[i].trim();
+      if (c.indexOf(target) === 0) {
+        try { return decodeURIComponent(c.substring(target.length)); } catch (_) { return null; }
+      }
+    }
+    return null;
+  }
+
+  function clearCookie(name) {
+    document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;SameSite=Lax';
+  }
+
+  function readSession() {
+    const raw = getCookie(COOKIE_NAME);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.username ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveSession(obj) {
+    setCookie(COOKIE_NAME, JSON.stringify({
+      user_id: obj.user_id || null,
+      username: obj.username,
+      points: Number(obj.points || 0),
+      saved_at: new Date().toISOString()
+    }), COOKIE_DAYS);
+  }
+
+  let session = readSession();
 
   const el = {
     podium: document.getElementById('podium'),
@@ -181,12 +271,26 @@
     limit: document.getElementById('limit'),
     refresh: document.getElementById('refresh'),
     serverLabel: document.getElementById('serverLabel'),
-    autoNote: document.getElementById('autoNote'),
+    meLoggedOut: document.getElementById('meLoggedOut'),
+    meLoggedIn: document.getElementById('meLoggedIn'),
+    loginUser: document.getElementById('loginUser'),
+    loginPass: document.getElementById('loginPass'),
+    loginBtn: document.getElementById('loginBtn'),
+    loginMsg: document.getElementById('loginMsg'),
+    meName: document.getElementById('meName'),
+    mePts: document.getElementById('mePts'),
+    meRankText: document.getElementById('meRankText'),
+    logoutBtn: document.getElementById('logoutBtn'),
   };
 
   let allRows = [];
   let lastUpdated = null;
   let loading = false;
+
+  function activeHighlightUser() {
+    if (session && session.username) return String(session.username).toLowerCase();
+    return (params.get('user') || '').toLowerCase();
+  }
 
   function serverBase() {
     const fromQuery = params.get('server');
@@ -197,11 +301,17 @@
     return 'https://dark-mio-engine.onrender.com';
   }
 
-  async function api(path, timeoutMs) {
+  async function api(path, opts, timeoutMs) {
+    opts = opts || {};
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs || 90000);
     try {
-      const res = await fetch(serverBase() + path, { signal: controller.signal, headers: { Accept: 'application/json' } });
+      const res = await fetch(serverBase() + path, {
+        method: opts.method || 'GET',
+        signal: controller.signal,
+        headers: Object.assign({ Accept: 'application/json' }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      });
       const text = await res.text();
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
@@ -224,18 +334,6 @@
     }
   }
 
-  function mockRows() {
-    const names = ['baki', 'mio', 'player1', 'shadow', 'test', 'mert', 'zeynep', 'kaan', 'elif', 'deniz', 'arda', 'selin'];
-    return names.map((n, i) => ({
-      rank: i + 1,
-      user_id: i + 1,
-      username: n,
-      points: Math.max(0, 120 - i * 9 - (i % 3)),
-      songs_played: Math.max(1, 30 - i * 2),
-      best_score: Math.max(0, 980 - i * 40),
-    }));
-  }
-
   function setStatus(text, isError) {
     el.updated.textContent = text;
     el.updated.style.color = isError ? 'var(--danger)' : 'var(--muted)';
@@ -250,11 +348,33 @@
     el.podium.innerHTML = '';
   }
 
+  function updateSessionBar() {
+    if (session && session.username) {
+      el.meLoggedOut.hidden = true;
+      el.meLoggedIn.hidden = false;
+      el.meName.textContent = session.username;
+      const myRow = allRows.find(r => String(r.username).toLowerCase() === String(session.username).toLowerCase());
+      if (myRow) {
+        session.points = myRow.points;
+        saveSession(session);
+        el.mePts.textContent = myRow.points + ' P';
+        el.meRankText.textContent = ' · Sıra: #' + myRow.rank;
+      } else {
+        el.mePts.textContent = (session.points || 0) + ' P';
+        el.meRankText.textContent = '';
+      }
+    } else {
+      el.meLoggedOut.hidden = false;
+      el.meLoggedIn.hidden = true;
+    }
+  }
+
   function render() {
+    updateSessionBar();
+    const highlight = activeHighlightUser();
     const needle = el.filter.value.trim().toLowerCase();
     const rows = needle ? allRows.filter(r => String(r.username).toLowerCase().includes(needle)) : allRows;
 
-    // podyum: filtre yokken ilk 3
     const top3 = needle ? [] : allRows.slice(0, 3);
     const medals = ['🥇', '🥈', '🥉'];
     const cls = ['gold one', 'silver', 'bronze'];
@@ -272,7 +392,7 @@
     }
 
     el.rows.innerHTML = rows.map(r => {
-      const mine = HIGHLIGHT && String(r.username).toLowerCase() === HIGHLIGHT;
+      const mine = highlight && String(r.username).toLowerCase() === highlight;
       return `
         <div class="row${mine ? ' me' : ''}">
           <span class="rank">${r.rank}</span>
@@ -309,30 +429,22 @@
     setStatus('yükleniyor…', false);
 
     try {
-      let rows;
-      if (MOCK) {
-        await new Promise(r => setTimeout(r, 350));
-        rows = mockRows().slice(0, Number(el.limit.value));
-      } else {
-        const data = await api('/leaderboard?limit=' + encodeURIComponent(el.limit.value));
-        rows = (data && data.leaderboard) || [];
-        rows = rows.map((r, i) => ({
-          rank: r.rank || i + 1,
-          user_id: r.user_id,
-          username: r.username || (r.users && r.users.username) || 'bilinmeyen',
-          points: Number(r.points || 0),
-          songs_played: Number(r.songs_played || 0),
-          best_score: Number(r.best_score || 0),
-        }));
-      }
+      const data = await api('/leaderboard?limit=' + encodeURIComponent(el.limit.value));
+      let rows = (data && data.leaderboard) || [];
+      rows = rows.map((r, i) => ({
+        rank: r.rank || i + 1,
+        user_id: r.user_id,
+        username: r.username || (r.users && r.users.username) || 'bilinmeyen',
+        points: Number(r.points || 0),
+        songs_played: Number(r.songs_played || 0),
+        best_score: Number(r.best_score || 0),
+      }));
 
       allRows = rows;
       lastUpdated = new Date();
       render();
-      setStatus((MOCK ? 'demo verisi · ' : '') + 'son güncelleme ' + fmtTime(lastUpdated), false);
-      el.serverLabel.textContent = MOCK
-        ? 'Dark Mio Engine · DEMO MODU (?mock=1)'
-        : 'Dark Mio Engine · ' + serverBase().replace(/^https?:\/\//, '');
+      setStatus('son güncelleme ' + fmtTime(lastUpdated), false);
+      el.serverLabel.textContent = 'Dark Mio Engine · ' + serverBase().replace(/^https?:\/\//, '');
     } catch (e) {
       const extra = e.timeout ? ' (Render uyanıyor olabilir, 30-60 sn sürer)' : '';
       showError(e.message + extra, e);
@@ -342,16 +454,63 @@
     }
   }
 
+  el.loginBtn.onclick = async () => {
+    const username = el.loginUser.value.trim();
+    const password = el.loginPass.value;
+    if (!username || !password) {
+      el.loginMsg.textContent = 'Kullanıcı adı ve şifre girin.';
+      el.loginMsg.className = 'me-msg err';
+      return;
+    }
+    el.loginBtn.disabled = true;
+    el.loginMsg.textContent = 'Giriş yapılıyor…';
+    el.loginMsg.className = 'me-msg';
+    try {
+      const res = await api('/login', {
+        method: 'POST',
+        body: { username, password },
+      });
+      session = {
+        user_id: res.user_id,
+        username: res.username,
+        points: res.points || 0,
+      };
+      saveSession(session);
+      el.loginPass.value = '';
+      el.loginMsg.textContent = '';
+      render();
+    } catch (e) {
+      el.loginMsg.textContent = e.message;
+      el.loginMsg.className = 'me-msg err';
+    } finally {
+      el.loginBtn.disabled = false;
+    }
+  };
+
+  el.loginPass.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') el.loginBtn.click();
+  });
+
+  el.logoutBtn.onclick = () => {
+    clearCookie(COOKIE_NAME);
+    session = null;
+    render();
+  };
+
   el.refresh.onclick = () => load();
   el.limit.onchange = () => load();
   el.filter.oninput = () => render();
 
+  if (!session && params.get('user') && el.loginUser) {
+    el.loginUser.value = params.get('user');
+  }
+
+  updateSessionBar();
   load();
-  if (!MOCK) setInterval(() => { if (!document.hidden) load(); }, 30000);
-  else el.autoNote.textContent = 'Demo modu: örnek veriler gösteriliyor';
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && !MOCK && lastUpdated && Date.now() - lastUpdated.getTime() > 30000) load();
+    if (!document.hidden && lastUpdated && Date.now() - lastUpdated.getTime() > 30000) load();
   });
 })();
 </script>

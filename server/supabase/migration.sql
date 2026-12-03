@@ -147,3 +147,10 @@ where action in ('add_points', 'remove_points', 'send_message');
 
 grant select on public.player_notifications to anon, authenticated;
 
+-- ============================================================
+-- 7) GUNLUK GIRIS ODULU (STREAK) KOLONLARI
+-- ============================================================
+alter table public.users add column if not exists daily_streak integer not null default 0;
+alter table public.users add column if not exists last_daily_claim date;
+
+

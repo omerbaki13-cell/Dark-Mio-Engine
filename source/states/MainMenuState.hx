@@ -36,6 +36,10 @@ class MainMenuState extends MusicBeatState
 
 	var magenta:FlxSprite;
 	var camFollow:FlxObject;
+	var mwBtnBg:FlxSprite;
+	var mwBtnBorder:FlxSprite;
+	var mwBtnText:FlxText;
+	var mwBtnSubText:FlxText;
 var loginIndicator:FlxText;
 var recordsBtn:FlxText;
 var lastLoginIndicatorText:String = null;
@@ -196,6 +200,26 @@ recordsBtn.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, LEFT, FlxTextBor
 recordsBtn.scrollFactor.set();
 add(recordsBtn);
 
+// Sol orta "MW" (Mio Web - Onrender) butonu
+mwBtnBorder = new FlxSprite(118, 228).makeGraphic(126, 98, 0xFFFFD34D);
+mwBtnBorder.scrollFactor.set();
+add(mwBtnBorder);
+
+mwBtnBg = new FlxSprite(122, 232).makeGraphic(118, 90, 0xFF1E142D);
+mwBtnBg.scrollFactor.set();
+add(mwBtnBg);
+
+mwBtnText = new FlxText(122, 240, 118, 'MW', 44);
+mwBtnText.setFormat(Paths.font("vcr.ttf"), 44, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+mwBtnText.borderSize = 2.5;
+mwBtnText.scrollFactor.set();
+add(mwBtnText);
+
+mwBtnSubText = new FlxText(122, 292, 118, 'WEB', 15);
+mwBtnSubText.setFormat(Paths.font("vcr.ttf"), 15, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+mwBtnSubText.scrollFactor.set();
+add(mwBtnSubText);
+
 addTouchPad('NONE', 'E');
 	}
 
@@ -250,6 +274,26 @@ addTouchPad('NONE', 'E');
 					FlxG.mouse.visible = false;
 					FlxG.sound.play(Paths.sound('confirmMenu'));
 					MusicBeatState.switchState(new MatchRecordsState());
+					return;
+				}
+			}
+
+			// Sol ortadaki MW butonu -> Onrender web sitesini acar
+			if(mwBtnBorder != null)
+			{
+				var overMw:Bool = FlxG.mouse.overlaps(mwBtnBorder);
+				mwBtnBg.color = overMw ? 0xFF342250 : 0xFFFFFFFF;
+				mwBtnText.color = overMw ? FlxColor.WHITE : 0xFFFFD34D;
+
+				if(isTouched(mwBtnBorder) || isTouched(mwBtnBg) || isTouched(mwBtnText))
+				{
+					FlxG.sound.play(Paths.sound('confirmMenu'));
+					var webUrl:String = states.LoginState.SERVER_URL;
+					if(backend.UserSession.isLoggedIn && backend.UserSession.username != null && backend.UserSession.username.length > 0)
+					{
+						webUrl += '/?user=' + StringTools.urlEncode(backend.UserSession.username);
+					}
+					CoolUtil.browserLoad(webUrl);
 					return;
 				}
 			}

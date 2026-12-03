@@ -2,7 +2,7 @@ name: Android Build (arm64)
 on:
   workflow_dispatch:
   push:
-    branches: [main, "arena/**"]
+    branches: [main]
 
 permissions:
   contents: write

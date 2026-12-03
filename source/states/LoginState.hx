@@ -57,6 +57,12 @@ class LoginState extends MusicBeatState
 	var accountsBtnText:FlxText;
 	var addAccountBtnBg:FlxSprite;
 	var addAccountBtnText:FlxText;
+	var dailyBtnBg:FlxSprite;
+	var dailyBtnText:FlxText;
+	var isClaimingDaily:Bool = false;
+	var hasDailyResult:Bool = false;
+	var dailyResultObj:Dynamic = null;
+	var dailyResultErr:String = null;
 	var sectionBoxBg:FlxSprite;
 	var sectionHeaderText:FlxText;
 	var lastAdminNoteText:FlxText;
@@ -166,23 +172,31 @@ class LoginState extends MusicBeatState
 		add(pointsText);
 
 		// Profil ekraninda "HESAPLAR" bolumunu acan ana buton
-		accountsBtnBg = new FlxSprite(cardX + 70, cardY + 205).makeGraphic(460, 58, FlxColor.fromRGB(120, 80, 200));
+		accountsBtnBg = new FlxSprite(cardX + 70, cardY + 186).makeGraphic(460, 52, FlxColor.fromRGB(120, 80, 200));
 		add(accountsBtnBg);
 
-		accountsBtnText = new FlxText(cardX + 70, cardY + 220, 460, "HESAPLAR", 26);
-		accountsBtnText.setFormat(Paths.font("vcr.ttf"), 26, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		accountsBtnText = new FlxText(cardX + 70, cardY + 199, 460, "HESAPLAR", 24);
+		accountsBtnText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(accountsBtnText);
 
 		// Profil ekraninda dogrudan yeni hesap ekleme butonu
-		addAccountBtnBg = new FlxSprite(cardX + 70, cardY + 280).makeGraphic(460, 48, FlxColor.fromRGB(52, 36, 78));
+		addAccountBtnBg = new FlxSprite(cardX + 70, cardY + 248).makeGraphic(460, 44, FlxColor.fromRGB(52, 36, 78));
 		add(addAccountBtnBg);
 
-		addAccountBtnText = new FlxText(cardX + 70, cardY + 292, 460, "+ YENI HESAP EKLE", 21);
-		addAccountBtnText.setFormat(Paths.font("vcr.ttf"), 21, 0xFF9B6DFF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		addAccountBtnText = new FlxText(cardX + 70, cardY + 258, 460, "+ YENI HESAP EKLE", 20);
+		addAccountBtnText.setFormat(Paths.font("vcr.ttf"), 20, 0xFF9B6DFF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(addAccountBtnText);
 
-		lastAdminNoteText = new FlxText(cardX + 35, cardY + 340, cardW - 70, "", 16);
-		lastAdminNoteText.setFormat(Paths.font("vcr.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		// Gunluk Giris Odulu butonu (#4)
+		dailyBtnBg = new FlxSprite(cardX + 70, cardY + 302).makeGraphic(460, 44, FlxColor.fromRGB(70, 52, 22));
+		add(dailyBtnBg);
+
+		dailyBtnText = new FlxText(cardX + 70, cardY + 312, 460, "GUNLUK ODUL AL (+PUAN)", 19);
+		dailyBtnText.setFormat(Paths.font("vcr.ttf"), 19, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(dailyBtnText);
+
+		lastAdminNoteText = new FlxText(cardX + 35, cardY + 354, cardW - 70, "", 15);
+		lastAdminNoteText.setFormat(Paths.font("vcr.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(lastAdminNoteText);
 
 		// Hesaplar bolumu liste kutusu ve basligi
@@ -272,6 +286,8 @@ class LoginState extends MusicBeatState
 		accountsBtnText.visible = isProfile;
 		addAccountBtnBg.visible = isProfile;
 		addAccountBtnText.visible = isProfile;
+		dailyBtnBg.visible = isProfile && backend.UserSession.isLoggedIn;
+		dailyBtnText.visible = isProfile && backend.UserSession.isLoggedIn;
 		lastAdminNoteText.visible = isProfile;
 
 		sectionBoxBg.visible = isAccounts;
@@ -302,11 +318,11 @@ class LoginState extends MusicBeatState
 			var canAddMore:Bool = (count < backend.UserSession.MAX_ACCOUNTS);
 			addAccountBtnText.text = canAddMore ? "+ YENI HESAP EKLE" : "HESAPLAR DOLU - DEGISTIR";
 
-			statusText.y = cardY + 372;
-			refreshText.y = cardY + 414;
-			logoutYesText.y = cardY + 468;
+			statusText.y = cardY + 382;
+			refreshText.y = cardY + 422;
+			logoutYesText.y = cardY + 472;
 			logoutYesText.text = "Cikis Yap";
-			skipText.y = cardY + 534;
+			skipText.y = cardY + 536;
 			skipText.text = "Geri Don";
 			updatePointsLabel();
 		}
@@ -363,6 +379,13 @@ class LoginState extends MusicBeatState
 			handleRefreshResult(refreshResultOk, refreshResultPoints, refreshResultPushed, refreshResultErr);
 		}
 
+		if(hasDailyResult)
+		{
+			hasDailyResult = false;
+			isClaimingDaily = false;
+			handleDailyResult(dailyResultObj, dailyResultErr);
+		}
+
 		// Arka planda admin puan/mesaj bildirimi gelirse ekrandaki etiketi aninda guncelle
 		if(viewMode != FORM)
 		{
@@ -398,6 +421,10 @@ class LoginState extends MusicBeatState
 					statusText.text = "";
 					showView(ACCOUNTS);
 				}
+			}
+			else if(isTouched(dailyBtnBg) || isTouched(dailyBtnText))
+			{
+				doClaimDailyReward();
 			}
 			else if(isTouched(refreshText))
 			{
@@ -813,6 +840,20 @@ class LoginState extends MusicBeatState
 		if(prof != null && profUser != null)
 		{
 			backend.AdminNotifications.ingestProfileResponse(profUser, prof);
+			if(dailyBtnText != null && prof.daily != null)
+			{
+				if(prof.daily.claimed_today == true)
+				{
+					var ds:Int = (prof.daily.streak != null) ? Std.int(prof.daily.streak) : 1;
+					dailyBtnText.text = "BUGUN ALINDI (" + ds + ". GUN SERISI)";
+				}
+				else
+				{
+					var nr:Int = (prof.daily.next_reward != null) ? Std.int(prof.daily.next_reward) : 5;
+					var ns:Int = (prof.daily.next_streak != null) ? Std.int(prof.daily.next_streak) : 1;
+					dailyBtnText.text = "GUNLUK ODUL AL (+" + nr + " P | " + ns + ". GUN)";
+				}
+			}
 		}
 
 		var local:Int = backend.UserSession.points;
@@ -906,5 +947,75 @@ class LoginState extends MusicBeatState
 			pendingResultErr = resultErr;
 			hasPendingResult = true;
 		});
+	}
+
+	function doClaimDailyReward():Void
+	{
+		if(isClaimingDaily) return;
+		if(!backend.UserSession.isLoggedIn || backend.UserSession.username == null) return;
+
+		isClaimingDaily = true;
+		statusText.color = FlxColor.YELLOW;
+		statusText.text = "Gunluk odul kontrol ediliyor...";
+
+		var uname:String = backend.UserSession.username;
+		var uid:Int = backend.UserSession.userId;
+
+		Thread.create(function()
+		{
+			var parsed:Dynamic = null;
+			var errStr:String = null;
+			try
+			{
+				var http:Http = new Http(SERVER_URL + "/daily-claim");
+				http.cnxTimeout = 30;
+				http.setHeader("Content-Type", "application/json");
+				http.setPostData(Json.stringify({username: uname, user_id: uid}));
+				var body:String = null;
+				http.onData = function(d:String) body = d;
+				http.onError = function(e:String) errStr = e;
+				http.request(true);
+				if(body != null) parsed = Json.parse(body);
+			}
+			catch(e:Dynamic) { errStr = Std.string(e); }
+
+			dailyResultObj = parsed;
+			dailyResultErr = errStr;
+			hasDailyResult = true;
+		});
+	}
+
+	function handleDailyResult(res:Dynamic, err:String):Void
+	{
+		if(res == null || res.success != true)
+		{
+			statusText.color = FlxColor.RED;
+			statusText.text = (res != null && res.error != null)
+				? objects.AdminNotificationPopup.sanitizeFontText(Std.string(res.error))
+				: "Gunluk odul alinamadi";
+			return;
+		}
+
+		if(res.already_claimed == true)
+		{
+			var st:Int = (res.streak != null) ? Std.int(res.streak) : 1;
+			statusText.color = FlxColor.GRAY;
+			statusText.text = "Bugunun odulu zaten alindi (Seri: " + st + ". gun)";
+			if(dailyBtnText != null) dailyBtnText.text = "BUGUN ALINDI (" + st + ". GUN SERISI)";
+			return;
+		}
+
+		var reward:Int = (res.reward != null) ? Std.int(res.reward) : 0;
+		var streak:Int = (res.streak != null) ? Std.int(res.streak) : 1;
+		var srvPts:Int = (res.points != null) ? Std.int(res.points) : (backend.UserSession.points + reward);
+		if(srvPts > backend.UserSession.points) backend.UserSession.points = srvPts;
+		else if(reward > 0) backend.UserSession.addPoints(reward);
+
+		FlxG.sound.play(Paths.sound("confirmMenu"));
+		statusText.color = FlxColor.GREEN;
+		statusText.text = "Gunluk odul: +" + reward + " Puan! (" + streak + ". gun serisi)";
+		if(dailyBtnText != null) dailyBtnText.text = "BUGUN ALINDI (" + streak + ". GUN SERISI)";
+		updatePointsLabel();
+		backend.AdminNotifications.checkNow();
 	}
 }

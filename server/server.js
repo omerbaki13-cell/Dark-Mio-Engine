@@ -242,16 +242,18 @@ app.get('/matches', rateLimit, asyncRoute(async (req, res) => {
 
 /* ------------------------- oyuncu: puan yenileme -------------------- */
 
-// Oyunun "PUANI YENILE" dugmesi icin. Sadece okuma yapar, sifre/hash donmez.
+// Oyunun "PUANI YENILE" dugmesi ve web "HESABIM" karti icin. Sadece okuma yapar, sifre/hash donmez.
 // Kullanim: GET /profile/12   veya   GET /profile?username=baki
 app.get('/profile/:id', rateLimit, asyncRoute(async (req, res) => {
   const user = await db.getUser(req.params.id);
   if (!user) return bad(res, 404, 'Kullanici bulunamadi');
 
   const sinceId = Math.max(0, Number(req.query.since_id || 0));
-  const [stats, notifications] = await Promise.all([
+  const [stats, notifications, daily, quests] = await Promise.all([
     db.userStats(user.id),
     db.listUserNotifications({ userId: user.id, username: user.username, sinceId, limit: 20 }),
+    db.getDailyStatus ? db.getDailyStatus(user.id) : Promise.resolve(null),
+    db.userQuests ? db.userQuests(user.id, user.username) : Promise.resolve([]),
   ]);
   res.json({
     success: true,
@@ -261,6 +263,8 @@ app.get('/profile/:id', rateLimit, asyncRoute(async (req, res) => {
     songs_played: stats.songs_played || 0,
     best_score: stats.best_score || 0,
     last_played: stats.last_played || null,
+    daily,
+    quests,
     notifications,
   });
 }));
@@ -275,9 +279,11 @@ app.get('/profile', rateLimit, asyncRoute(async (req, res) => {
   if (!user) return bad(res, 404, 'Kullanici bulunamadi');
 
   const sinceId = Math.max(0, Number(req.query.since_id || 0));
-  const [stats, notifications] = await Promise.all([
+  const [stats, notifications, daily, quests] = await Promise.all([
     db.userStats(user.id),
     db.listUserNotifications({ userId: user.id, username: user.username, sinceId, limit: 20 }),
+    db.getDailyStatus ? db.getDailyStatus(user.id) : Promise.resolve(null),
+    db.userQuests ? db.userQuests(user.id, user.username) : Promise.resolve([]),
   ]);
   res.json({
     success: true,
@@ -287,7 +293,51 @@ app.get('/profile', rateLimit, asyncRoute(async (req, res) => {
     songs_played: stats.songs_played || 0,
     best_score: stats.best_score || 0,
     last_played: stats.last_played || null,
+    daily,
+    quests,
     notifications,
+  });
+}));
+
+// Gunluk giris odulu (streak) alma ucu
+app.post('/daily-claim', authLimit, asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const username = String(body.username || '').trim();
+  const password = body.password != null ? String(body.password) : null;
+  let user = null;
+
+  if (username) {
+    user = await db.findUserByUsername(username);
+  } else if (body.user_id) {
+    user = await db.getUser(body.user_id);
+  }
+  if (!user) return bad(res, 404, 'Kullanici bulunamadi');
+
+  // Sifre gonderildiyse dogrula (web uzerinden guvenli gunluk odul alma)
+  if (password != null && password.length > 0) {
+    const ok = await bcrypt.compare(password, String(user.password || ''));
+    if (!ok) return bad(res, 401, 'Sifre yanlis');
+  }
+
+  const claimed = await db.claimDailyReward(user.id);
+  if (!claimed) return bad(res, 404, 'Kullanici bulunamadi');
+
+  if (!claimed.already_claimed && claimed.reward > 0) {
+    await db.logAction({
+      action: 'add_points',
+      target_user_id: user.id,
+      target_username: user.username,
+      amount: claimed.reward,
+      reason: `Günlük giriş ödülü (${claimed.streak}. gün serisi)`,
+      admin_ip: 'daily-reward',
+    });
+  }
+
+  res.json({
+    success: true,
+    user_id: user.id,
+    username: user.username,
+    ...claimed,
   });
 }));
 
