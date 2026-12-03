@@ -16,7 +16,8 @@ jobs:
       - name: MinGW kurulumu
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64 zip
+          sudo apt-get install -y mingw-w64-x86-64-dev mingw-w64-tools zip
+          x86_64-w64-mingw32-g++ --version
 
       - name: Haxe kurulumu
         uses: krdlab/setup-haxe@v1
@@ -28,7 +29,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/haxelib
-          key: haxelib-windows-linux-mingw-v8
+          key: haxelib-windows-linux-mingw-v9
 
       - name: Export önbelleği
         uses: actions/cache@v4
@@ -55,6 +56,10 @@ jobs:
           haxelib git hxdiscord_rpc https://github.com/MAJigsaw77/hxdiscord_rpc --always --quiet
           haxelib git hxvlc https://github.com/MAJigsaw77/hxvlc --always --quiet
 
+      - name: hxcpp araçlarını derle
+        run: |
+          cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml
+
       - name: Lime kurulum
         run: |
           haxelib run lime setup -y
@@ -66,7 +71,7 @@ jobs:
       - name: Windows derle
         run: |
           haxelib setup ~/haxelib
-          haxelib run lime build windows -mingw -D mingw -D no_shared_libs
+          haxelib run lime build windows -mingw -D mingw -D no_shared_libs -verbose
 
       - name: Zip paketle
         run: |
