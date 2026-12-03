@@ -302,8 +302,12 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 
 	#if native
 	function onChangeVSync()
+	{
 		#if (lime >= "8.3.0")
-trace("vsync devre disi");
+		trace("vsync devre disi");
+		#else
+		lime.app.Application.current.window.vsync = ClientPrefs.data.vsync;
 		#end
+	}
 	#end
 }

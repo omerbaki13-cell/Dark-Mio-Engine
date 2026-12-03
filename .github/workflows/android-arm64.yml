@@ -92,7 +92,7 @@ jobs:
         run: |
           set -x
           haxelib setup ~/haxelib
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && ./gradlew assembleRelease)
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease)
 
       - uses: actions/upload-artifact@v4
         with:
