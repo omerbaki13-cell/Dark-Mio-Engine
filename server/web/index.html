@@ -3,60 +3,221 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Dark Engine Service</title>
+<title>Mio Web · Dark Mio Engine</title>
 <style>
-  :root{--bg:#140d20;--card:#1e142d;--card2:#241a36;--line:#3a2a55;--accent:#7850c8;--accent2:#9b6dff;--gold:#ffd34d;--text:#f2ecff;--muted:#a99cc4}
+  :root{
+    --bg:#140d20; --card:#1e142d; --card2:#241a36; --line:#3a2a55;
+    --accent:#7850c8; --accent2:#9b6dff; --gold:#ffd34d; --ok:#5fe08a; --danger:#ff6b6b;
+    --text:#f2ecff; --muted:#a99cc4;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
   *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    background:radial-gradient(900px 500px at 50% -180px,rgba(120,80,200,.4),transparent 70%),var(--bg);
-    display:grid;place-items:center;padding:22px}
-  .wrap{max-width:640px;width:100%}
-  .brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-  .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(145deg,var(--accent2),var(--accent));
-    display:grid;place-items:center;font-weight:800;font-size:20px;box-shadow:0 8px 22px rgba(120,80,200,.45)}
+  body{
+    margin:0;min-height:100vh;color:var(--text);font-family:var(--mono);
+    background:
+      radial-gradient(950px 520px at 50% -180px,rgba(120,80,200,.4),transparent 70%),
+      radial-gradient(600px 420px at 105% 15%,rgba(255,211,77,.07),transparent 60%),
+      var(--bg);
+    padding:22px 14px 48px;
+  }
+  .wrap{max-width:740px;margin:0 auto}
+  .brand{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  .brand-left{display:flex;align-items:center;gap:12px}
+  .logo{
+    width:46px;height:46px;border-radius:12px;background:linear-gradient(145deg,var(--accent2),var(--accent));
+    border:2px solid rgba(255,211,77,.65);color:var(--gold);
+    display:grid;place-items:center;font-weight:900;font-size:18px;letter-spacing:.5px;
+    box-shadow:0 8px 22px rgba(120,80,200,.45);
+  }
   h1{font-size:19px;margin:0}
   p.sub{margin:3px 0 0;font-size:11.5px;color:var(--muted)}
-  .cards{display:grid;gap:12px}
-  a.card{display:block;text-decoration:none;color:inherit;background:linear-gradient(180deg,var(--card2),var(--card));
-    border:1px solid var(--line);border-radius:14px;padding:16px;transition:transform .12s,border-color .12s}
+  .user-pill{
+    display:inline-flex;align-items:center;gap:8px;font-size:12px;
+    background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 13px;
+  }
+  .user-pill strong{color:var(--gold)}
+
+  .cards{display:grid;gap:13px}
+  .panel-card, a.card{
+    display:block;text-decoration:none;color:inherit;
+    background:linear-gradient(180deg,var(--card2),var(--card));
+    border:1px solid var(--line);border-radius:15px;padding:17px;
+    transition:transform .12s,border-color .12s;
+  }
   a.card:hover{transform:translateY(-2px);border-color:var(--accent2)}
-  .card h2{margin:0 0 6px;font-size:14.5px}
-  .card p{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
-  .badge{display:inline-block;margin-top:10px;font-size:10px;letter-spacing:1px;padding:4px 9px;border-radius:999px;
-    background:rgba(155,109,255,.15);color:var(--accent2);font-weight:800}
+  .card h2,.panel-card h2{margin:0 0 6px;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .card p,.panel-card p{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+  .badge{
+    display:inline-block;margin-top:10px;font-size:10px;letter-spacing:1px;padding:4px 9px;border-radius:999px;
+    background:rgba(155,109,255,.15);color:var(--accent2);font-weight:800;
+  }
   .badge.gold{background:rgba(255,211,77,.14);color:var(--gold)}
+  .badge.ok{background:rgba(95,224,138,.15);color:var(--ok)}
+
+  /* HESABIM BOLUMU */
+  .account-card{border-color:rgba(155,109,255,.45)}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  @media (max-width:540px){.form-grid{grid-template-columns:1fr}}
+  label{display:block;font-size:10.5px;color:var(--muted);letter-spacing:.8px;margin-bottom:5px}
+  input{
+    width:100%;background:#120b1d;border:1px solid var(--line);border-radius:9px;
+    color:var(--text);font-family:var(--mono);font-size:13px;padding:10px 12px;outline:none;
+  }
+  input:focus{border-color:var(--accent2);box-shadow:0 0 0 3px rgba(155,109,255,.18)}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  button{
+    font-family:var(--mono);background:linear-gradient(145deg,var(--accent2),var(--accent));
+    border:0;color:#fff;border-radius:9px;padding:10px 16px;font-size:12.5px;font-weight:700;cursor:pointer;
+    transition:filter .15s,transform .1s;
+  }
+  button:hover{filter:brightness(1.08)}
+  button:active{transform:scale(.98)}
+  button.ghost{background:#120b1d;border:1px solid var(--line);color:var(--text)}
+  button.gold{background:linear-gradient(145deg,#ffd34d,#e0a526);color:#1a1026;font-weight:800}
+  button.danger{background:rgba(255,107,107,.16);border:1px solid rgba(255,107,107,.45);color:var(--danger)}
+  button[disabled]{opacity:.55;cursor:not-allowed}
+
+  .msg{margin-top:10px;font-size:12px;min-height:18px}
+  .msg.err{color:var(--danger)}
+  .msg.ok{color:var(--ok)}
+
+  .stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}
+  .mini-stat{background:#150e22;border:1px solid var(--line);border-radius:11px;padding:11px 10px;text-align:center}
+  .mini-stat .k{font-size:10px;color:var(--muted);letter-spacing:.7px}
+  .mini-stat .v{font-size:18px;font-weight:800;margin-top:4px;color:var(--text)}
+  .mini-stat .v.gold{color:var(--gold)}
+
+  /* GUNLUK ODUL & GOREVLER (#4) */
+  .daily-box{
+    margin-top:13px;background:#160f24;border:1px solid rgba(255,211,77,.35);
+    border-radius:12px;padding:12px 13px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  }
+  .daily-info strong{color:var(--gold);font-size:13px;display:block}
+  .daily-info span{font-size:11.5px;color:var(--muted)}
+  .streak-dots{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}
+  .s-dot{
+    font-size:10px;padding:3px 7px;border-radius:6px;background:#1e142d;border:1px solid var(--line);color:var(--muted);
+  }
+  .s-dot.done{background:rgba(95,224,138,.16);border-color:rgba(95,224,138,.5);color:var(--ok);font-weight:700}
+  .s-dot.next{background:rgba(255,211,77,.16);border-color:var(--gold);color:var(--gold);font-weight:800}
+
+  .quests{margin-top:13px;display:grid;gap:8px}
+  .quest-title{font-size:11px;color:var(--muted);letter-spacing:.8px;margin-top:14px}
+  .q-item{
+    background:#150e22;border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;
+  }
+  .q-item.done{border-color:rgba(95,224,138,.45);background:rgba(95,224,138,.06)}
+  .q-bar{height:5px;background:#251a38;border-radius:99px;overflow:hidden;margin-top:5px;width:180px;max-width:100%}
+  .q-bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--gold))}
+  .q-rew{font-size:11px;font-weight:800;color:var(--gold);white-space:nowrap}
+
+  .notes-box{margin-top:12px;display:grid;gap:6px}
+  .note-row{
+    font-size:11.5px;background:#150e22;border-left:3px solid var(--accent2);
+    padding:7px 10px;border-radius:6px;color:var(--text);
+  }
+  .note-row.pts{border-left-color:var(--gold)}
+
   .status{margin-top:16px;font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:8px}
   .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
-  .dot.on{background:#5fe08a;box-shadow:0 0 10px #5fe08a}
-  .dot.off{background:#ff6b6b;box-shadow:0 0 10px #ff6b6b}
-  code{background:#120b1d;padding:2px 6px;border-radius:5px;color:var(--accent2);font-size:11px}
+  .dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .dot.off{background:var(--danger);box-shadow:0 0 10px var(--danger)}
+  [hidden]{display:none !important}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="brand">
-    <div class="logo">M</div>
-    <div>
-      <h1>DARK ENGINE SERVICE</h1>
-      <p class="sub">Dark Mio Engine · hesap, puan ve liderlik servisi</p>
+    <div class="brand-left">
+      <div class="logo">MW</div>
+      <div>
+        <h1>DARK MIO ENGINE · WEB</h1>
+        <p class="sub">Hesabım, günlük ödüller, görevler ve liderlik tablosu</p>
+      </div>
+    </div>
+    <div class="user-pill" id="topSessionPill" hidden>
+      <span>Aktif:</span> <strong id="topSessionName">—</strong>
     </div>
   </div>
 
   <div class="cards">
-    <a class="card" href="./leaderboard.html">
-      <h2>🏆 Liderlik Tablosu</h2>
-      <p>Oyuncuların toplam puanları, oynadıkları şarkı sayısı ve en iyi skorları. Herkese açık, salt okunur.</p>
+    <!-- 1) HESABIM KARTI (Cerez / Cookie ile oturum kaydeder) -->
+    <section class="panel-card account-card" id="accountCard">
+      <h2>
+        <span>👤 Hesabım</span>
+        <span class="badge ok" id="cookieBadge" hidden>ÇEREZLE KAYITLI</span>
+      </h2>
+      <p id="accountSub">Oyun hesabınla giriş yap veya kayıt ol; oturumun çerezle kaydedilir ve liderlik tablosunda sıran vurgulanır.</p>
+
+      <!-- Giris yapilmamis gorunum -->
+      <div id="authBox">
+        <div class="form-grid">
+          <div>
+            <label for="inpUser">KULLANICI ADI</label>
+            <input id="inpUser" placeholder="örn. Older_Bujo" autocomplete="username" maxlength="24" />
+          </div>
+          <div>
+            <label for="inpPass">ŞİFRE</label>
+            <input id="inpPass" type="password" placeholder="••••" autocomplete="current-password" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnLogin">Giriş Yap</button>
+          <button id="btnRegister" class="ghost">Kayıt Ol</button>
+        </div>
+        <div class="msg" id="authMsg"></div>
+      </div>
+
+      <!-- Giris yapilmis gorunum -->
+      <div id="profileBox" hidden>
+        <div class="stats-row">
+          <div class="mini-stat"><div class="k">KULLANICI</div><div class="v" id="pUsername">—</div></div>
+          <div class="mini-stat"><div class="k">TOPLAM PUAN</div><div class="v gold" id="pPoints">0</div></div>
+          <div class="mini-stat"><div class="k">OYNANAN MAÇ</div><div class="v" id="pSongs">0</div></div>
+        </div>
+
+        <!-- #4 Gunluk Giris Serisi (Streak) -->
+        <div class="daily-box">
+          <div class="daily-info">
+            <strong id="dailyTitle">🎁 Günlük Giriş Ödülü</strong>
+            <span id="dailyDesc">Her gün giriş yaparak seri (streak) bonus puan kazan!</span>
+            <div class="streak-dots" id="streakDots"></div>
+          </div>
+          <button id="btnClaimDaily" class="gold">Günlük Ödülü Al</button>
+        </div>
+
+        <!-- #4 Gunluk Gorevler -->
+        <div class="quest-title">📋 GÜNLÜK GÖREVLER</div>
+        <div class="quests" id="questList"></div>
+
+        <!-- Son Admin Bildirimleri -->
+        <div id="notesWrap" hidden>
+          <div class="quest-title">🔔 SON BİLDİRİMLER</div>
+          <div class="notes-box" id="notesList"></div>
+        </div>
+
+        <div class="btn-row" style="margin-top:14px">
+          <button id="btnRefreshProfile" class="ghost">Bilgileri Yenile</button>
+          <button id="btnGoBoard">Liderlikte Sıramı Gör</button>
+          <button id="btnLogout" class="danger">Çıkış Yap</button>
+        </div>
+        <div class="msg" id="profileMsg"></div>
+      </div>
+    </section>
+
+    <!-- 2) LIDERLIK TABLOSU -->
+    <a class="card" id="boardLink" href="./leaderboard.html">
+      <h2><span>🏆 Liderlik Tablosu</span></h2>
+      <p>Oyuncuların toplam puanları, oynadıkları şarkı sayısı ve en iyi skorları. Giriş yaptığında kendi sıran otomatik işaretlenir.</p>
       <span class="badge">HERKESE AÇIK</span>
     </a>
+
+    <!-- 3) YONETIM PANELI -->
     <a class="card" href="./admin.html">
-      <h2>🛠️ Yönetim Paneli</h2>
-      <p>Kullanıcı arama, puan verme / düşürme ve iki aşamalı onaylı hesap silme. Yönetim anahtarı gerekir.</p>
+      <h2><span>🛠️ Yönetim Paneli</span></h2>
+      <p>Kullanıcı arama, puan verme / düşürme, mesaj bildirimi gönderme ve hesap yönetimi. Yönetim anahtarı gerekir.</p>
       <span class="badge gold">ADMIN_KEY</span>
-    </a>
-    <a class="card" href="./admin.html?mock=1">
-      <h2>🧪 Demo Modu</h2>
-      <p>Sunucu olmadan, örnek verilerle paneli denemek için. Hiçbir gerçek kayıt değişmez.</p>
-      <span class="badge">MOCK</span>
     </a>
   </div>
 
@@ -64,22 +225,315 @@
 </div>
 
 <script>
-(async function () {
-  var dot = document.getElementById('dot');
-  var text = document.getElementById('text');
-  try {
-    var ctrl = new AbortController();
-    var t = setTimeout(function () { ctrl.abort(); }, 20000);
-    var res = await fetch('/health', { signal: ctrl.signal });
-    clearTimeout(t);
-    var data = await res.json();
-    dot.className = 'dot ' + (data.status === 'ok' ? 'on' : 'off');
-    text.textContent = 'sunucu: ' + data.status + ' · depo: ' + data.storage +
-      ' · yönetim: ' + (data.admin_enabled ? 'açık' : 'kapalı') + ' · ' + new Date().toLocaleTimeString('tr-TR');
-  } catch (e) {
-    dot.className = 'dot off';
-    text.textContent = 'sunucuya ulaşılamadı: ' + e.message;
+(function () {
+  'use strict';
+
+  var COOKIE_NAME = 'mio_session';
+  var COOKIE_DAYS = 30;
+
+  function setCookie(name, value, days) {
+    var d = new Date();
+    d.setTime(d.getTime() + days * 86400000);
+    document.cookie = name + '=' + encodeURIComponent(value) +
+      ';expires=' + d.toUTCString() + ';path=/;SameSite=Lax';
   }
+
+  function getCookie(name) {
+    var target = name + '=';
+    var parts = document.cookie ? document.cookie.split(';') : [];
+    for (var i = 0; i < parts.length; i++) {
+      var c = parts[i].trim();
+      if (c.indexOf(target) === 0) {
+        try { return decodeURIComponent(c.substring(target.length)); } catch (_) { return null; }
+      }
+    }
+    return null;
+  }
+
+  function clearCookie(name) {
+    document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;SameSite=Lax';
+  }
+
+  function readSession() {
+    var raw = getCookie(COOKIE_NAME);
+    if (raw) {
+      try {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.username) return parsed;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function saveSession(sessionObj) {
+    var payload = JSON.stringify({
+      user_id: sessionObj.user_id || null,
+      username: sessionObj.username,
+      points: Number(sessionObj.points || 0),
+      saved_at: new Date().toISOString()
+    });
+    setCookie(COOKIE_NAME, payload, COOKIE_DAYS);
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function serverBase() {
+    if (location.protocol.indexOf('http') === 0) return location.origin;
+    return 'https://dark-mio-engine.onrender.com';
+  }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    var res = await fetch(serverBase() + path, {
+      method: opts.method || 'GET',
+      headers: Object.assign({ Accept: 'application/json' }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    var txt = await res.text();
+    var data = null;
+    try { data = txt ? JSON.parse(txt) : null; } catch (_) {}
+    if (!res.ok) {
+      throw new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
+    }
+    return data;
+  }
+
+  var el = {
+    authBox: document.getElementById('authBox'),
+    profileBox: document.getElementById('profileBox'),
+    cookieBadge: document.getElementById('cookieBadge'),
+    topSessionPill: document.getElementById('topSessionPill'),
+    topSessionName: document.getElementById('topSessionName'),
+    inpUser: document.getElementById('inpUser'),
+    inpPass: document.getElementById('inpPass'),
+    btnLogin: document.getElementById('btnLogin'),
+    btnRegister: document.getElementById('btnRegister'),
+    authMsg: document.getElementById('authMsg'),
+    pUsername: document.getElementById('pUsername'),
+    pPoints: document.getElementById('pPoints'),
+    pSongs: document.getElementById('pSongs'),
+    dailyTitle: document.getElementById('dailyTitle'),
+    dailyDesc: document.getElementById('dailyDesc'),
+    streakDots: document.getElementById('streakDots'),
+    btnClaimDaily: document.getElementById('btnClaimDaily'),
+    questList: document.getElementById('questList'),
+    notesWrap: document.getElementById('notesWrap'),
+    notesList: document.getElementById('notesList'),
+    btnRefreshProfile: document.getElementById('btnRefreshProfile'),
+    btnGoBoard: document.getElementById('btnGoBoard'),
+    btnLogout: document.getElementById('btnLogout'),
+    profileMsg: document.getElementById('profileMsg'),
+    boardLink: document.getElementById('boardLink')
+  };
+
+  var currentSession = readSession();
+
+  // Oyundan ?user=KullaniciAdi ile gelindiyse ve henuz cerez yoksa inputu doldur
+  var urlParams = new URLSearchParams(location.search);
+  var hintUser = (urlParams.get('user') || '').trim();
+  if (!currentSession && hintUser && el.inpUser) {
+    el.inpUser.value = hintUser;
+  }
+
+  function showAuthMsg(text, isErr) {
+    el.authMsg.textContent = text || '';
+    el.authMsg.className = 'msg ' + (isErr ? 'err' : 'ok');
+  }
+
+  function showProfileMsg(text, isErr) {
+    el.profileMsg.textContent = text || '';
+    el.profileMsg.className = 'msg ' + (isErr ? 'err' : 'ok');
+  }
+
+  function renderDailyAndQuests(prof) {
+    var rewards = (prof.daily && prof.daily.reward_table) || [5, 7, 10, 12, 15, 20, 35];
+    var daily = prof.daily || { can_claim: true, claimed_today: false, streak: 0, next_streak: 1, next_reward: 5 };
+
+    if (daily.claimed_today) {
+      el.dailyTitle.textContent = '✅ Bugünkü Ödül Alındı (' + daily.streak + '. Gün Serisi)';
+      el.dailyDesc.textContent = 'Yarın tekrar giriş yaparak seriyi devam ettir!';
+      el.btnClaimDaily.disabled = true;
+      el.btnClaimDaily.textContent = 'Bugün Alındı';
+    } else {
+      el.dailyTitle.textContent = '🎁 Günlük Ödül Hazır: +' + daily.next_reward + ' Puan';
+      el.dailyDesc.textContent = daily.next_streak + '. gün serisi ödülünü hemen hesabına ekle!';
+      el.btnClaimDaily.disabled = false;
+      el.btnClaimDaily.textContent = '+' + daily.next_reward + ' Puan Al';
+    }
+
+    el.streakDots.innerHTML = rewards.map(function (pts, idx) {
+      var dayNum = idx + 1;
+      var cls = 's-dot';
+      if (daily.claimed_today && dayNum <= daily.streak) cls += ' done';
+      else if (!daily.claimed_today && dayNum < daily.next_streak) cls += ' done';
+      else if (!daily.claimed_today && dayNum === daily.next_streak) cls += ' next';
+      return '<span class="' + cls + '">G' + dayNum + ': +' + pts + 'P</span>';
+    }).join('');
+
+    var quests = prof.quests || [];
+    if (!quests.length) {
+      el.questList.innerHTML = '<div class="q-item"><span>Oyun içinden maç tamamladıkça günlük görev ilerlemen burada görünür.</span></div>';
+    } else {
+      el.questList.innerHTML = quests.map(function (q) {
+        var pct = Math.min(100, Math.round(((q.progress || 0) / Math.max(1, q.goal || 1)) * 100));
+        return '<div class="q-item' + (q.completed ? ' done' : '') + '">' +
+          '<div style="flex:1">' +
+            '<div>' + (q.completed ? '✅ ' : '🎯 ') + escapeHtml(q.title) + ' <small style="color:var(--muted)">(' + q.progress + '/' + q.goal + ')</small></div>' +
+            '<div class="q-bar"><i style="width:' + pct + '%"></i></div>' +
+          '</div>' +
+          '<div class="q-rew">+' + q.reward + ' P</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    var notes = prof.notifications || [];
+    if (notes.length) {
+      el.notesWrap.hidden = false;
+      el.notesList.innerHTML = notes.slice(0, 4).map(function (n) {
+        var isMsg = n.action === 'send_message' || Number(n.amount || 0) === 0;
+        var label = isMsg
+          ? ('Admin Mesajı: ' + (n.reason || ''))
+          : ('Admin gönderdi: ' + (n.amount > 0 ? '+' + n.amount : n.amount) + ' Puan' + (n.reason ? ' · ' + n.reason : ''));
+        return '<div class="note-row' + (isMsg ? '' : ' pts') + '">' + escapeHtml(label) + '</div>';
+      }).join('');
+    } else {
+      el.notesWrap.hidden = true;
+    }
+  }
+
+  async function refreshProfile() {
+    if (!currentSession || !currentSession.username) {
+      el.authBox.hidden = false;
+      el.profileBox.hidden = true;
+      el.cookieBadge.hidden = true;
+      el.topSessionPill.hidden = true;
+      el.boardLink.href = './leaderboard.html';
+      return;
+    }
+
+    el.authBox.hidden = true;
+    el.profileBox.hidden = false;
+    el.cookieBadge.hidden = false;
+    el.topSessionPill.hidden = false;
+    el.topSessionName.textContent = currentSession.username;
+    el.pUsername.textContent = currentSession.username;
+    el.pPoints.textContent = currentSession.points != null ? currentSession.points : '…';
+    el.boardLink.href = './leaderboard.html?user=' + encodeURIComponent(currentSession.username);
+
+    try {
+      var prof = await api('/profile?username=' + encodeURIComponent(currentSession.username));
+      currentSession = {
+        user_id: prof.user_id,
+        username: prof.username,
+        points: prof.points
+      };
+      saveSession(currentSession);
+      el.pUsername.textContent = prof.username;
+      el.pPoints.textContent = prof.points;
+      el.pSongs.textContent = prof.songs_played || 0;
+      renderDailyAndQuests(prof);
+    } catch (e) {
+      showProfileMsg('Profil güncellenemedi: ' + e.message, true);
+    }
+  }
+
+  async function submitAuth(mode) {
+    var username = el.inpUser.value.trim();
+    var password = el.inpPass.value;
+    if (!username || !password) {
+      showAuthMsg('Kullanıcı adı ve şifre girin', true);
+      return;
+    }
+    el.btnLogin.disabled = el.btnRegister.disabled = true;
+    showAuthMsg('Bağlanıyor…', false);
+    try {
+      var data = await api(mode === 'register' ? '/register' : '/login', {
+        method: 'POST',
+        body: { username: username, password: password }
+      });
+      currentSession = {
+        user_id: data.user_id,
+        username: data.username,
+        points: data.points || 0
+      };
+      saveSession(currentSession);
+      el.inpPass.value = '';
+      showAuthMsg('', false);
+      showProfileMsg('Hoş geldin, ' + data.username + '! Oturumun çerezle kaydedildi.', false);
+      await refreshProfile();
+    } catch (e) {
+      showAuthMsg(e.message, true);
+    } finally {
+      el.btnLogin.disabled = el.btnRegister.disabled = false;
+    }
+  }
+
+  el.btnLogin.onclick = function () { submitAuth('login'); };
+  el.btnRegister.onclick = function () { submitAuth('register'); };
+  el.inpPass.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') submitAuth('login');
+  });
+
+  el.btnClaimDaily.onclick = async function () {
+    if (!currentSession) return;
+    el.btnClaimDaily.disabled = true;
+    try {
+      var res = await api('/daily-claim', {
+        method: 'POST',
+        body: { username: currentSession.username, user_id: currentSession.user_id }
+      });
+      if (res.already_claimed) {
+        showProfileMsg('Bugünün günlük ödülü zaten alınmış.', false);
+      } else {
+        showProfileMsg('Tebrikler! +' + res.reward + ' puan hesabına eklendi (' + res.streak + '. gün serisi).', false);
+      }
+      await refreshProfile();
+    } catch (e) {
+      showProfileMsg(e.message, true);
+      el.btnClaimDaily.disabled = false;
+    }
+  };
+
+  el.btnRefreshProfile.onclick = function () {
+    showProfileMsg('Yenileniyor…', false);
+    refreshProfile().then(function () { showProfileMsg('Güncellendi.', false); });
+  };
+
+  el.btnGoBoard.onclick = function () {
+    location.href = el.boardLink.href;
+  };
+
+  el.btnLogout.onclick = function () {
+    clearCookie(COOKIE_NAME);
+    currentSession = null;
+    showProfileMsg('', false);
+    refreshProfile();
+  };
+
+  refreshProfile();
+
+  // Sunucu durum cubugu
+  (async function () {
+    var dot = document.getElementById('dot');
+    var text = document.getElementById('text');
+    try {
+      var ctrl = new AbortController();
+      var t = setTimeout(function () { ctrl.abort(); }, 20000);
+      var res = await fetch('/health', { signal: ctrl.signal });
+      clearTimeout(t);
+      var data = await res.json();
+      dot.className = 'dot ' + (data.status === 'ok' ? 'on' : 'off');
+      text.textContent = 'sunucu: ' + data.status + ' · depo: ' + data.storage +
+        ' · yönetim: ' + (data.admin_enabled ? 'açık' : 'kapalı') + ' · ' + new Date().toLocaleTimeString('tr-TR');
+    } catch (e) {
+      dot.className = 'dot off';
+      text.textContent = 'sunucuya ulaşılamadı: ' + e.message;
+    }
+  })();
 })();
 </script>
 </body>
