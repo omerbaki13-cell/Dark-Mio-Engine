@@ -191,8 +191,10 @@ class Main extends Sprite
 		LimeSystem.allowScreenTimeout = ClientPrefs.data.screensaver;
 		#end
 
-				#if (lime >= "8.3.0") && !windows
+				#if (lime >= "8.3.0")
+		#if !windows
 		Application.current.window.vsync = ClientPrefs.data.vsync;
+		#end
 		#end
 
 		// shader coords fix
