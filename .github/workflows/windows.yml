@@ -16,7 +16,7 @@ jobs:
       - name: MinGW kurulumu
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64-x86-64-dev mingw-w64-tools zip
+          sudo apt-get install -y mingw-w64 zip
 
       - name: Haxe kurulumu
         uses: krdlab/setup-haxe@v1
