@@ -18,7 +18,22 @@ jobs:
         with:
           haxe-version: 4.3.6
 
+      - name: Configure Haxelib
+        run: |
+          mkdir -p ~/haxelib
+          haxelib setup ~/haxelib
+
+      - name: Haxelib cache
+        id: cache-haxelib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/haxelib
+            ~/.lime
+          key: haxelib-macOS-4.3.6-${{ hashFiles('setup/unix.sh', 'Project.xml') }}
+
       - name: Install Libraries
+        if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: sh ./setup/unix.sh
 
       - name: Build iOS app
@@ -32,13 +47,17 @@ jobs:
             echo "iOS .app bundle was not produced."
             exit 1
           fi
-          mkdir Payload
-          cp -R "$app_path" Payload/
-          zip -r Mio-Engine.ipa Payload
+          app_name="$(basename "$app_path" .app)"
+          ipa_dir="$GITHUB_WORKSPACE/export/release/ios"
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          mkdir -p "$temp_dir/Payload" "$ipa_dir"
+          cp -R "$app_path" "$temp_dir/Payload/"
+          (cd "$temp_dir" && zip -qry "$ipa_dir/$app_name.ipa" Payload)
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: Mio-Engine-iOS
-          path: Mio-Engine.ipa
+          path: export/release/ios/*.ipa
           if-no-files-found: error
