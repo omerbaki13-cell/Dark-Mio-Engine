@@ -575,17 +575,44 @@ addTouchPad('NONE', 'E');
 		if(mwBtnSubText != null) mwBtnSubText.setPosition(32, mwY + 66);
 	}
 
+	/**
+	 * Metni kutu genisligine gore kirpar. Kutu 118 px; VCR 13 pt'de karakter
+	 * basina ~7.6 px. Uzun gelen her satir kisaltilir, tasma imkansiz olur.
+	 */
+	static function fitToBox(text:String, maxChars:Int):String
+	{
+		if(text == null) return '';
+		var lines:Array<String> = text.split('\n');
+		var out:Array<String> = [];
+		for(line in lines)
+		{
+			if(line.length > maxChars)
+				line = line.substr(0, maxChars - 1) + '.';
+			out.push(line);
+		}
+		// En fazla 3 satir: 13 pt * 3 = 39 px, kutu 58 px
+		if(out.length > 3) out = out.slice(0, 3);
+		return out.join('\n');
+	}
+
 	function refreshStyleButton():Void
 	{
 		if(styleBtnText == null) return;
 		var mioRuns:Bool = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
 
-		// Ceviri dosyasina BIRAKMIYORUZ: tr-TR.lang'da eski deger ("ANA EKRAN: {1}")
-		// kalirsa buton 4 satira bolunup kutuya sigmiyordu. Metin burada sabit.
+		// Metin SABIT: ceviri dosyasindaki deger ne olursa olsun buton kutuya
+		// sigmali. Eskiden "ANA EKRAN: ORIJINAL TASARIMI DEGISTIR" tek parca
+		// gelip 4 satira bolunuyor ve kutudan tasiyordu.
 		var theme:String = mioRuns ? 'MIO MENU' : 'ORIJINAL';
 		styleBtnText.text = 'ANA EKRAN\n' + theme;
 		if(styleBtnSubText != null)
 			styleBtnSubText.text = 'DEGISTIR';
+
+		// Son savunma: metin (ceviri vb.) yine de uzun gelirse kirp.
+		// Kutu 118 px, 13 pt -> satir basina en fazla ~15 karakter.
+		styleBtnText.text = fitToBox(styleBtnText.text, 15);
+		if(styleBtnSubText != null)
+			styleBtnSubText.text = fitToBox(styleBtnSubText.text, 16);
 	}
 
 	/** Ayarlari diske yazar (tasarim secimi kalici olsun). */

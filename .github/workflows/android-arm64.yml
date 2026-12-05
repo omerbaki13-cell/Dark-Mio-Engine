@@ -109,6 +109,21 @@ jobs:
           rm -rf export/release/android/bin/app/build/outputs
           rm -rf export/release/android/obj
 
+          # Ceviri dosyalari APK icinde ESKI haliyle goruluyordu (buton metni
+          # "ANA EKRAN:" / "TASARIMI DEGISTIR" cikiyordu). Repodaki dogru
+          # dosyayi lime'in asset kopyalama adimindan SONRA zorla ustune yaz.
+          # Hem lime ciktisina hem gradle'in kullandigi assets klasorune.
+          sync_langs() {
+            for t in export/release/android/bin/app/src/main/assets/assets/shared/data \
+                     export/release/android/bin/app/src/main/assets/data; do
+              [ -d "$t" ] || continue
+              cp -f assets/translations/shared/data/*.lang "$t"/ 2>/dev/null || true
+              echo "--- $t ---"
+              grep -n "main_menu_style" "$t"/tr-TR.lang 2>/dev/null || echo "(tr-TR.lang yok)"
+            done
+          }
+          sync_langs
+
           # NOT: lime'in son gradle adımı bu ortamda AndroidManifest.xml'i
           # ayrıştıramıyor (AGP + lime şablonu uyumsuzluğu, kodla ilgisiz).
           # Orijinal akıştaki gibi: önce lime, olmazsa manifest yaması + gradle.
@@ -147,6 +162,18 @@ jobs:
             ( cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease ) 2>&1 | tee -a /tmp/build.log
             RC=${PIPESTATUS[0]}
           fi
+
+          # ZORUNLU GRADLE KOPYALAMA: lime cikti verse bile assets'i tekrar
+          # paketle. Boylece .lang/.hx kaynaklari APK'ya kesin girer.
+          sync_langs
+          set +e
+          ( cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease ) 2>&1 | tee -a /tmp/build.log
+          RC2=${PIPESTATUS[0]}
+          set -e
+          echo "gradle (zorunlu kopyalama sonrasi) RC=$RC2 (ilk RC=$RC)"
+          [ "$RC" -ne 0 ] && RC=$RC2
+
+          sync_langs
 
           echo "--- üretilen .so (mtime) ---"
           find export/release/android -name '*.so' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -5 || true
@@ -284,6 +311,48 @@ jobs:
               print("::error::vcr-tr.ttf APK içinde YOK - font paketlenmemiş!")
           else:
               print(f"::notice::vcr-tr.ttf paketlenmis: {ttf[0]}")
+
+          # ----------------------------------------------------------------
+          # CEVIRI DOSYASI DOGRULAMASI (asil sorun buradaydi).
+          # Buton metni ".hx" icinde sabitlendigi halde ekranda ESKI deger
+          # goruluyordu; yani APK'ya eski/silinmemis .lang dosyasi giriyor.
+          # Artik paketli .lang dosyasinin ICERIGI okunup dogrulaniyor.
+          # ----------------------------------------------------------------
+          lang_found = {}
+          with zipfile.ZipFile(apk) as z:
+              for n in z.namelist():
+                  if n.endswith(".lang"):
+                      raw = z.read(n)
+                      try:
+                          txt = raw.decode("utf-8", "replace")
+                      except Exception:
+                          txt = ""
+                      lang_found[n] = txt
+                      print(f"::notice::APK icindeki .lang: {n} ({len(raw)} B)")
+
+          if not lang_found:
+              print("::error::APK icinde HIC .lang dosyasi yok - ceviriler paketlenmemis!")
+              sys.exit(1)
+
+          lc_problems = []
+          tr = {n: t for n, t in lang_found.items() if "tr-TR" in n}
+          if not tr:
+              lc_problems.append("tr-TR.lang APK icinde yok")
+          for n, t in tr.items():
+              for bad, why in [
+                  ("TASARIMI DE", "eski alt yazi (TASARIMI DEGISTIR)"),
+                  ("ANA EKRAN:", "eski baslik (tek satir, iki nokta ust uste)"),
+              ]:
+                  if bad in t:
+                      lc_problems.append(f"{n}: {why} hala icinde")
+              if "DEĞİŞTİR" not in t:
+                  lc_problems.append(f"{n}: yeni 'DEGISTIR' degeri yok")
+
+          if lc_problems:
+              for q in lc_problems:
+                  print(f"::error::ceviri dogrulama: {q}")
+              sys.exit(1)
+          print("::notice::ceviri dosyalari DOGRU (yeni degerler APK icinde)")
 
           flat = bytes(b for b in blob if b != 0)  # UTF-16 -> ASCII görünümü
 
