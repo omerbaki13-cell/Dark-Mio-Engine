@@ -200,6 +200,8 @@ jobs:
               "Orijinal: klasik Mio menüsü",  # Ana Ekran Tasarımı açıklaması
               "KAYDIR: SURUKLE",             # yeni HTML goruntuleyici alt yazisi
               "main_menu_style_btn_sub",     # ana menudeki tasarim butonu (ceviri anahtari)
+              "MioWebView",                  # gercek Android WebView koprusu
+              "writeSessionNow",             # otomatik giris (cerez)
           ]
 
           blob = bytearray()
@@ -220,6 +222,15 @@ jobs:
           if not blob:
               print("::error::APK içinde .so bulunamadı")
               sys.exit(1)
+
+          # WebView koprusu Java sinifi APK icinde var mi? (classes.dex)
+          dex = [a for a in assets if a.endswith(".dex")]
+          with zipfile.ZipFile(apk) as z:
+              dexblob = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+          if b"com/mio/engine/MioWebView" in dexblob:
+              print("::notice::MioWebView Java sinifi APK icinde")
+          else:
+              print("::error::MioWebView sinifi APK icinde YOK - templates/android kullanilmamis!")
 
           # Yeni Turkce font gercekten paketlenmis mi?
           ttf = [a for a in assets if a.lower().endswith("vcr-tr.ttf")]

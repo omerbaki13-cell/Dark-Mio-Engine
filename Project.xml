@@ -112,6 +112,10 @@
 
 	<!-- _______________________________ Libraries ______________________________ -->
 
+	<!-- Kendi Android şablonumuz: WebView için Java kaynağı + AndroidManifest.
+	     Bu satır olmadan lime kendi şablonunu kullanır ve templates/ yok sayılır. -->
+	<template path="templates/android/template" if="android" />
+
 	<config:android permission="android.permission.INTERNET" />
 	<config:android permission="android.permission.WRITE_EXTERNAL_STORAGE" />
 	<config:android permission="android.permission.READ_EXTERNAL_STORAGE" />

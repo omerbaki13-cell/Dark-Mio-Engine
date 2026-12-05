@@ -5,6 +5,7 @@ import haxe.Json;
 import flixel.FlxObject;
 import backend.ServerConfig;
 import backend.UserSession;
+import backend.MioWebView;
 import backend.ClientPrefs;
 
 /**
@@ -74,6 +75,7 @@ class MioWebSubState extends MusicBeatSubstate
 	var tab:Int = 0;
 
 	// Etkilesim / durum alanlari (Haxe'de kullanilan her alan sinif basinda tanimli olmali)
+	var nativeWeb:Bool = false;   // gerçek Android WebView açık mı
 	var mioDragY:Float = -1;
 	var dragActive:Bool = false;
 	var dragStartY:Float = 0;
@@ -288,6 +290,16 @@ class MioWebSubState extends MusicBeatSubstate
 		ensureScrollBar();
 
 		addTouchPad('NONE', 'B');
+
+		// Android'de GERÇEK WebView ile aç: site kendi CSS'iyle çizilir.
+		// Hesap açıksa oturum çerezi önceden yazılır (şifre sorulmaz).
+		if(MioWebView.available())
+		{
+			openNativeWeb();
+			return;
+		}
+
+		// WebView yoksa (masaüstü) eski oyun içi görünüm
 		if(ClientPrefs.data.webPortalUrlBar)
 		{
 			loadHtmlPage();
@@ -1541,6 +1553,36 @@ class MioWebSubState extends MusicBeatSubstate
 		refreshView(true);
 	}
 
+	/**
+	 * MW portalını GERÇEK WebView'de açar (Android).
+	 * Hesap açıksa oturum çerezi önceden yazılır -> kullanıcı adı/şifre
+	 * tekrar yazılmaz, sayfa "giriş yapılmış" olarak açılır.
+	 * WebView yoksa (masaülo / JNI yok) eski oyun içi görünüm kalır.
+	 */
+	function openNativeWeb():Void
+	{
+		var url:String = serverUrl() + '/';
+		if(!MioWebView.open(url))
+		{
+			// WebView kurulamadı: en azından sistem tarayıcısına düş
+			CoolUtil.browserLoad(url);
+			return;
+		}
+		nativeWeb = true;
+		htmlRendered = false;   // geri dönünce oyun içi görünüm tazelensin
+	}
+
+	/** WebView kapatıldıysa (veya Android geri tuşu) oyun içi görünüme dön. */
+	function syncNativeWeb():Void
+	{
+		if(!nativeWeb) return;
+		if(!MioWebView.visible())
+		{
+			nativeWeb = false;
+			htmlRendered = false;
+		}
+	}
+
 	function closeWeb():Void
 	{
 		online = false;
@@ -1551,6 +1593,12 @@ class MioWebSubState extends MusicBeatSubstate
 	override function close():Void
 	{
 		online = false;
+		// Gerçek WebView açıksa mutlaka gizle, yoksa oyunun üstünde kalır
+		if(nativeWeb)
+		{
+			nativeWeb = false;
+			MioWebView.close();
+		}
 		super.close();
 	}
 
@@ -1565,6 +1613,13 @@ class MioWebSubState extends MusicBeatSubstate
 
 	override function update(elapsed:Float)
 	{
+		syncNativeWeb();
+		if(nativeWeb)
+		{
+			// WebView oyunun uzerinde; arkada kalan cizimi isleme gerek yok
+			super.update(elapsed);
+			return;
+		}
 		super.update(elapsed);
 
 		if(hasDailyClaim)
@@ -1618,10 +1673,7 @@ class MioWebSubState extends MusicBeatSubstate
 		if(isTouched(browserBtnBg) || isTouched(browserBtnText))
 		{
 			FlxG.sound.play(Paths.sound('confirmMenu'));
-			var url:String = serverUrl();
-			if(backend.UserSession.isLoggedIn && backend.UserSession.username != null && backend.UserSession.username.length > 0)
-				url += '/?user=' + StringTools.urlEncode(backend.UserSession.username);
-			CoolUtil.browserLoad(url);
+			openNativeWeb();
 			return;
 		}
 		if(isTouched(refreshBtnBg) || isTouched(refreshBtnText))
