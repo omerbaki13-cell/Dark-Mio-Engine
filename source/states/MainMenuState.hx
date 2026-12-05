@@ -54,6 +54,13 @@ class MainMenuState extends MusicBeatState
 	var mwBtnSubText:FlxText;
 var loginIndicator:FlxText;
 var recordsBtn:FlxText;
+
+// Ana ekran tasarimi (Orijinal / Mio Menu) icin dogrudan ana menu butonu
+var styleBtnBg:FlxSprite;
+var styleBtnBorder:FlxSprite;
+var styleBtnText:FlxText;
+var styleBtnSubText:FlxText;
+var styleBtnLock:Float = 0;
 var lastLoginIndicatorText:String = null;
 
 function updateLoginIndicatorText()
@@ -238,7 +245,33 @@ mwBtnSubText.setFormat(Paths.font("vcr.ttf"), 15, 0xFFD9C9FF, CENTER, FlxTextBor
 mwBtnSubText.scrollFactor.set();
 add(mwBtnSubText);
 
+// ---- ANA EKRAN TASARIMI: dogrudan ana menuden degistirilebilir ----
+styleBtnBorder = new FlxSprite(118, 344).makeGraphic(126, 64, 0xFF9B6DFF);
+styleBtnBorder.scrollFactor.set();
+add(styleBtnBorder);
+
+styleBtnBg = new FlxSprite(122, 348).makeGraphic(118, 56, 0xFF1E142D);
+styleBtnBg.scrollFactor.set();
+add(styleBtnBg);
+
+styleBtnText = new FlxText(122, 352, 118, '', 15);
+styleBtnText.setFormat(Paths.font("pixel-latin.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnText.scrollFactor.set();
+add(styleBtnText);
+
+styleBtnSubText = new FlxText(122, 377, 118, '', 13);
+styleBtnSubText.setFormat(Paths.font("pixel-latin.ttf"), 13, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnSubText.scrollFactor.set();
+add(styleBtnSubText);
+
+refreshStyleButton();
+
 isMioMenu = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
+// Mio Menu temasinda tasarim butonunu panel üstüne ayrica koyuyoruz
+if(styleBtnBorder != null) styleBtnBorder.visible = !isMioMenu;
+if(styleBtnBg != null) styleBtnBg.visible = !isMioMenu;
+if(styleBtnText != null) styleBtnText.visible = !isMioMenu;
+if(styleBtnSubText != null) styleBtnSubText.visible = !isMioMenu;
 if(isMioMenu) buildMioMenu();
 else changeItem();
 
@@ -306,11 +339,16 @@ addTouchPad('NONE', 'E');
 		botStrip.scrollFactor.set();
 		insert(layer++, botStrip);
 
-		// "MW" butonunu sol sutunun altina tasi (menu yazilariyla cakismasin)
-		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, FlxG.height - 186);
-		if(mwBtnBg != null) mwBtnBg.setPosition(32, FlxG.height - 182);
-		if(mwBtnText != null) mwBtnText.setPosition(32, FlxG.height - 174);
-		if(mwBtnSubText != null) mwBtnSubText.setPosition(32, FlxG.height - 122);
+		// "MW" butonu: sol sutunun en altina
+		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, FlxG.height - 200);
+		if(mwBtnBg != null) mwBtnBg.setPosition(32, FlxG.height - 196);
+		if(mwBtnText != null) mwBtnText.setPosition(32, FlxG.height - 192);
+
+		// ANA EKRAN TASARIMI butonu: hemen ustunde (MW ile cakismaz)
+		if(styleBtnBorder != null) { styleBtnBorder.setPosition(28, FlxG.height - 302); styleBtnBorder.visible = true; }
+		if(styleBtnBg != null) { styleBtnBg.setPosition(32, FlxG.height - 298); styleBtnBg.visible = true; }
+		if(styleBtnText != null) { styleBtnText.setPosition(32, FlxG.height - 292); styleBtnText.visible = true; }
+		if(styleBtnSubText != null) { styleBtnSubText.setPosition(32, FlxG.height - 268); styleBtnSubText.visible = true; }
 
 		// Sol sutun basligi
 		var leftTitle:FlxText = new FlxText(28, 74, Std.int(shadeWidth - 40), 'MIO ENGINE', 18);
@@ -499,6 +537,34 @@ addTouchPad('NONE', 'E');
 	var webOpen:Bool = false;
 	var inputLock:Float = 0;
 
+	/** Ana ekran tasarimi butonunun yazisini guncel ayara gore tazeler. */
+	function refreshStyleButton():Void
+	{
+		if(styleBtnText == null) return;
+		var mioRuns:Bool = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
+		styleBtnText.text = Language.getPhrase('main_menu_style_btn', 'ANA EKRAN: {1}',
+			[mioRuns ? 'MIO MENU' : 'ORIJINAL']);
+		if(styleBtnSubText != null)
+			styleBtnSubText.text = Language.getPhrase('main_menu_style_btn_sub', 'TASARIMI DEGISTIR');
+	}
+
+	/** Ayarlari diske yazar (tasarim secimi kalici olsun). */
+	function saveSettingsSafe():Void
+	{
+		try { backend.ClientPrefs.saveSettings(); } catch(e:Dynamic) {}
+	}
+
+	/** Orijinal <-> Mio Menu arasinda gecis yapar ve menuyu yeniden yukler. */
+	function toggleMainMenuStyle():Void
+	{
+		var next:String = (ClientPrefs.data.mainMenuStyle == 'Mio Menu') ? 'Orijinal' : 'Mio Menu';
+		ClientPrefs.data.mainMenuStyle = next;
+		saveSettingsSafe();
+		FlxG.sound.play(Paths.sound('confirmMenu'));
+		// Menuye uygulanmasi icin ana menuyu bastan kur
+		MusicBeatState.switchState(new MainMenuState());
+	}
+
 	/** MW butonu: Mio Web (HTML) portalini oyunun ICINDEN acar. */
 	function openMioWeb()
 	{
@@ -634,6 +700,23 @@ addTouchPad('NONE', 'E');
 					return;
 				}
 			}
+
+			// ANA EKRAN TASARIMI butonu -> Orijinal / Mio Menu
+			if(styleBtnBorder != null && styleBtnLock <= 0)
+			{
+				var overStyle:Bool = FlxG.mouse.overlaps(styleBtnBorder);
+				if(styleBtnBg != null) styleBtnBg.color = overStyle ? 0xFF342250 : 0xFFFFFFFF;
+				if(styleBtnText != null) styleBtnText.color = overStyle ? FlxColor.WHITE : 0xFFFFD34D;
+
+				if(isTouched(styleBtnBorder) || isTouched(styleBtnBg) || isTouched(styleBtnText) || isTouched(styleBtnSubText))
+				{
+					styleBtnLock = 0.4;
+					FlxG.sound.play(Paths.sound('scrollMenu'));
+					toggleMainMenuStyle();
+					return;
+				}
+			}
+			if(styleBtnLock > 0) styleBtnLock -= elapsed;
 
 			if(isMioMenu)
 			{

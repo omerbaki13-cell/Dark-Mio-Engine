@@ -750,8 +750,12 @@ class MioWebSubState extends MusicBeatSubstate
 			return;
 		}
 		if(htmlPages.length == 0) return;
+		var prev:Int = htmlPage;
 		htmlPage = FlxMath.wrap(htmlPage + dir, 0, htmlPages.length - 1);
-		FlxG.sound.play(Paths.sound('scrollMenu'));
+		if(prev != htmlPage) FlxG.sound.play(Paths.sound('scrollMenu'));
+
+		// Ekrani yeniden kurmaya gerek yok: karti dogrudan tazele
+		htmlRendered = true;
 		renderHtmlPages();
 	}
 
@@ -1304,7 +1308,7 @@ class MioWebSubState extends MusicBeatSubstate
 
 			if(controls.UI_LEFT_P || controls.UI_RIGHT_P) htmlScrollPage(1);
 			if(controls.RESET) htmlScrollPage(0);
-			if(controls.BACK || (touchPad != null && touchPad.buttonB.justPressed))
+			if(controls.BACK || (touchPad != null && touchPad.buttonB != null && touchPad.buttonB.justPressed))
 			{
 				closeWeb();
 				return;
