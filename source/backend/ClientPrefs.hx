@@ -35,6 +35,9 @@ import states.TitleState;
 	public var shaders:Bool = true;
 	public var cacheOnGPU:Bool = #if !switch false #else true #end; // GPU Caching made by Raltyro
 	public var framerate:Int = 60;
+	// Ana ekran (Main Menu) gorunumu: 'Orijinal' = klasik Psych/Mio menusu,
+	// 'Mio Menu' = klasik 3 sutunlu tema (Visuals ayarlarindan degistirilir)
+	public var mainMenuStyle:String = 'Orijinal';
 	public var camZooms:Bool = true;
 	public var hideHud:Bool = false;
 	public var noteOffset:Int = 0;

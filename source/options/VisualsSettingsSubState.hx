@@ -137,6 +137,14 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 		#end
 		
+		var option:Option = new Option('Main Menu Style:',
+			"Which main menu layout do you want?\\nOrijinal: classic Mio menu.\\nMio Menu: classic 3 column theme.",
+			'mainMenuStyle',
+			STRING,
+			['Orijinal', 'Mio Menu']);
+		addOption(option);
+		option.onChange = onChangeMainMenuStyle;
+
 		var option:Option = new Option('Pause Music:',
 			"What song do you prefer for the Pause Screen?",
 			'pauseMusic',
@@ -205,6 +213,15 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 	}
 
 	var changedMusic:Bool = false;
+	function onChangeMainMenuStyle()
+	{
+		// Sol/sag ile degistirince kisa bir onay sesi (tus sesi geri bildirimi)
+		if(ClientPrefs.data.mainMenuStyle == 'Mio Menu')
+			FlxG.sound.play(Paths.sound('confirmMenu'));
+		else
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+	}
+
 	function onChangePauseMusic()
 	{
 		if(ClientPrefs.data.pauseMusic == 'None')
