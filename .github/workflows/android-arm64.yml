@@ -1,6 +1,9 @@
 name: Android Build (arm64)
 on:
   workflow_dispatch:
+  # PR acildiginda/guncellendiginde de derleme calissin (APK artifact'i uretilsin)
+  pull_request:
+    types: [opened, reopened, synchronize]
 
 permissions:
   contents: write
