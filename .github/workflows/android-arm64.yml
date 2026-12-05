@@ -102,17 +102,34 @@ jobs:
         env:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
-          set -euo pipefail
+          set -uo pipefail
           haxelib setup ~/haxelib
+
           # Eski APK / eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp
           # eski APK'yı yayınlıyordu. Önce temizle.
           rm -rf export/release/android/bin/app/build/outputs
           rm -rf export/release/android/obj
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || {
-            echo "::warning::lime build basarisiz oldu, gradle ile tekrar deneniyor";
-            sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true;
-            cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease;
-          }
+
+          set +e
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 > /tmp/build.log 2>&1
+          RC=$?
+          set -e
+
+          echo "--- derleme çıktısının sonu ---"
+          tail -30 /tmp/build.log || true
+
+          if [ "$RC" -ne 0 ]; then
+            # İş logları API'den indirilemiyor; derleyici hatalarını
+            # annotation olarak yayınlıyoruz (okunabilir).
+            COUNT=0
+            while IFS= read -r line; do
+              echo "::error::$line"
+              COUNT=$((COUNT + 1))
+              [ "$COUNT" -ge 25 ] && break
+            done < <(grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|expected|Expected" /tmp/build.log | head -25)
+            echo "::error::lime build başarısız (çıkış kodu $RC)"
+            exit 1
+          fi
 
       - name: Derleme doğrulaması (yeni APK mı, yeni kod içinde mi?)
         run: |
