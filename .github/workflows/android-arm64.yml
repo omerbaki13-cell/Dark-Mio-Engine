@@ -128,7 +128,10 @@ jobs:
             mkdir -p "$LIME_APP/src/main/java/com/mio/engine"
             cp tools/android/MioWebView.java "$LIME_APP/src/main/java/com/mio/engine/MioWebView.java"
             echo "::notice::MioWebView.java lime sablonuna enjekte edildi"
-            python3 tools/patch_gradle_jnilibs.py "$LIME_APP/build.gradle"
+            # NOT: build.gradle'a jniLibs eklemek .so'larin APK'ya girmesini
+            # ENGELLIYOR (lime kendi ozel yolunu kullaniyor). Dokunmuyoruz.
+            # src/main/java Android Gradle Plugin'in varsayilan kaynagi,
+            # bu yuzden Java dosyasi kendiliginden derlenir.
           else
             echo "::error::lime android sablonu bulunamadi - WebView enjekte edilemedi"
           fi
