@@ -110,22 +110,22 @@ jobs:
           rm -rf export/release/android/bin/app/build/outputs
           rm -rf export/release/android/obj
 
-          set +e
           haxelib run lime build android -arm64 -release -DHXCPP_ARM64 > /tmp/build.log 2>&1
           RC=$?
-          set -e
 
           echo "--- derleme çıktısının sonu ---"
-          tail -30 /tmp/build.log || true
+          tail -40 /tmp/build.log || true
 
           if [ "$RC" -ne 0 ]; then
             # İş logları API'den indirilemiyor. GitHub adım başına en fazla
             # 10 annotation kabul ediyor; bu yüzden hata satırlarını ::error::,
             # logun sonunu ::warning:: olarak yayınlıyoruz.
-            grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|Expected|Exception" /tmp/build.log               | head -8 | while IFS= read -r line; do echo "::error::$line"; done
-            tail -8 /tmp/build.log | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::warning::son: $line"
-            done
+            grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|Expected|Exception" /tmp/build.log > /tmp/errs.txt || true
+            head -8 /tmp/errs.txt | while IFS= read -r line; do echo "::error::$line"; done
+            tail -8 /tmp/build.log > /tmp/tail.txt || true
+            while IFS= read -r line; do
+              if [ -n "$line" ]; then echo "::warning::son: $line"; fi
+            done < /tmp/tail.txt
             echo "::error::lime build başarısız (çıkış kodu $RC)"
             exit 1
           fi
