@@ -76,6 +76,7 @@ class MioWebSubState extends MusicBeatSubstate
 
 	// Etkilesim / durum alanlari (Haxe'de kullanilan her alan sinif basinda tanimli olmali)
 	var nativeWeb:Bool = false;   // gerçek Android WebView açık mı
+	var nativeGrace:Float = 0;    // açılışta yanlış kapanmayı önleyen süre
 	var mioDragY:Float = -1;
 	var dragActive:Bool = false;
 	var dragStartY:Float = 0;
@@ -1575,6 +1576,10 @@ class MioWebSubState extends MusicBeatSubstate
 		}
 		nativeWeb = true;
 		htmlRendered = false;   // geri dönünce oyun içi görünüm tazelensin
+		// Isinma suresi: WebView'in gercekten gorunmesi bir kare gecikebilir.
+		// Bu sure dolmadan "kapandi" karari VERILMEZ, yoksa MW acilir gibi
+		// olup aninda kapaniyordu.
+		nativeGrace = 0.75;
 	}
 
 	/** WebView kapatıldıysa (veya Android geri tuşu) oyun içi görünüme dön. */
@@ -1629,7 +1634,14 @@ class MioWebSubState extends MusicBeatSubstate
 			backPressed = FlxG.android.justReleased.BACK;
 			#end
 			var uiBack:Bool = controls.BACK;
-			if(backPressed || uiBack || !MioWebView.visible())
+
+			// Acilistan hemen sonra "gorunmuyor" demek yanlis olabilir: Java
+			// tarafi gorunurlugu bir sonraki karede ayarliyor. Bu yuzden kisa
+			// bir isinma suresi boyunca sadece kullanici girdisine bakilir.
+			if(nativeGrace > 0) nativeGrace -= elapsed;
+			var goneCheck:Bool = (nativeGrace <= 0) && !MioWebView.visible();
+
+			if(backPressed || uiBack || goneCheck)
 			{
 				// Once WebView'i kapat, sonra substate'i
 				MioWebView.close();
