@@ -192,7 +192,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          APK=$(find export/release/android/bin -name "*.apk" -newermt '-90 minutes' | head -1)
+          APK=$(find export/release/android/bin -name "*.apk" -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+          echo "en yeni APK: $APK"
           test -n "$APK" || APK=$(find export/release/android/bin -name "*.apk" | head -1)
           echo "APK=$APK" >> $GITHUB_ENV
           echo "APK: $APK"
@@ -240,6 +241,11 @@ jobs:
                       assets.append(info.filename)
 
           print(f"okunan .so verisi: {len(blob) / 1e6:.1f} MB")
+          with zipfile.ZipFile(apk) as z:
+              sos = [(n, i.file_size) for n, i in ((n, z.getinfo(n)) for n in z.namelist()) if n.endswith(".so")]
+          print("APK icindeki .so dosyalari:")
+          for n, sz in sorted(sos, key=lambda x: -x[1])[:10]:
+              print(f"   {n}  {sz/1e6:.1f} MB")
           print(f"APK icindeki font dosyalari: {[a for a in assets if a.endswith('.ttf')]}")
           if not blob:
               print("::error::APK içinde .so bulunamadı")
