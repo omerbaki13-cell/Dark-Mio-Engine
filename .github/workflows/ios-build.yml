@@ -1,7 +1,6 @@
 name: iOS Build
 
 on:
-  push:
   workflow_dispatch:
 
 permissions:
