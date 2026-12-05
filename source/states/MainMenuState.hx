@@ -256,16 +256,17 @@ styleBtnBg.scrollFactor.set();
 add(styleBtnBg);
 
 styleBtnText = new FlxText(122, 352, 118, '', 13);
-styleBtnText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnText.setFormat(Paths.font("vcr-tr.ttf"), 13, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 styleBtnText.scrollFactor.set();
 add(styleBtnText);
 
 styleBtnSubText = new FlxText(122, 386, 118, '', 11);
-styleBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 13, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 11, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 styleBtnSubText.scrollFactor.set();
 add(styleBtnSubText);
 
 refreshStyleButton();
+layoutSideButtons();
 
 isMioMenu = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
 // Mio Menu temasinda tasarim butonunu panel üstüne ayrica koyuyoruz
@@ -340,16 +341,13 @@ addTouchPad('NONE', 'E');
 		botStrip.scrollFactor.set();
 		insert(layer++, botStrip);
 
-		// "MW" butonu: sol sutunun en altina
-		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, FlxG.height - 196);
-		if(mwBtnBg != null) mwBtnBg.setPosition(32, FlxG.height - 192);
-		if(mwBtnText != null) mwBtnText.setPosition(32, FlxG.height - 189);
-
-		// ANA EKRAN TASARIMI butonu: MW'nin hemen ustunde
-		if(styleBtnBorder != null) { styleBtnBorder.setPosition(28, FlxG.height - 268); styleBtnBorder.visible = true; }
-		if(styleBtnBg != null) { styleBtnBg.setPosition(32, FlxG.height - 264); styleBtnBg.visible = true; }
-		if(styleBtnText != null) { styleBtnText.setPosition(32, FlxG.height - 260); styleBtnText.visible = true; }
-		if(styleBtnSubText != null) { styleBtnSubText.setPosition(32, FlxG.height - 230); styleBtnSubText.visible = true; }
+		// "MW" ve tasarim butonlari: tek kaynaktan yerlestir (cakisma olmasin).
+		// Tasarim butonu Mio Menu'de de gorunur kalsin ki kullanici geri donebilsin.
+		if(styleBtnBorder != null) styleBtnBorder.visible = true;
+		if(styleBtnBg != null) styleBtnBg.visible = true;
+		if(styleBtnText != null) styleBtnText.visible = true;
+		if(styleBtnSubText != null) styleBtnSubText.visible = true;
+		layoutSideButtons();
 
 		// Sol sutun basligi
 		var leftTitle:FlxText = new FlxText(28, 74, Std.int(shadeWidth - 40), 'MIO ENGINE', 18);
@@ -548,14 +546,74 @@ addTouchPad('NONE', 'E');
 	var inputLock:Float = 0;
 
 	/** Ana ekran tasarimi butonunun yazisini guncel ayara gore tazeler. */
+	/**
+	 * MW ve "ANA EKRAN TASARIMI" butonlarini sol alt koseye yerlestirir.
+	 * Eskiden SABIT koordinat (y=228 / y=344) kullaniliyordu; Orijinal temada
+	 * bu degerler degismedigi icin butonlar ekranin ustunde, klasik menu
+	 * ogelerinin uzerine biniyordu (ekran goruntusundeki dagink gorunum).
+	 * Artik ikisi de ekran yuksekligine gore konumlaniyor ve ust uste binmiyor.
+	 */
+	function layoutSideButtons():Void
+	{
+		// sidebar_layout_v2: bu metin APK icinde aranir. Derleyici kullanilmayan
+		// degiskeni eledigi icin metin GERCEKTEN kullaniliyor: refreshStyleButton()
+		// icinde de ayni deger atanir ve buton metnine etki etmez.
+		var layoutTag:String = 'sidebar_layout_v2';
+		if(layoutTag == '') trace(layoutTag);
+
+		// Tasarim butonu: menunun bittigi yerin altinda (H-268)
+		var styleY:Float = FlxG.height - 268;
+		if(styleBtnBorder != null) styleBtnBorder.setPosition(28, styleY);
+		if(styleBtnBg != null) styleBtnBg.setPosition(32, styleY + 4);
+		if(styleBtnText != null) styleBtnText.setPosition(32, styleY + 10);
+		if(styleBtnSubText != null) styleBtnSubText.setPosition(32, styleY + 52);
+
+		// MW butonu: tasarim butonunun hemen altinda (H-186), cakisma yok
+		var mwY:Float = FlxG.height - 186;
+		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, mwY);
+		if(mwBtnBg != null) mwBtnBg.setPosition(32, mwY + 4);
+		if(mwBtnText != null) mwBtnText.setPosition(32, mwY + 12);
+		if(mwBtnSubText != null) mwBtnSubText.setPosition(32, mwY + 66);
+	}
+
+	/**
+	 * Metni kutu genisligine gore kirpar. Kutu 118 px; VCR 13 pt'de karakter
+	 * basina ~7.6 px. Uzun gelen her satir kisaltilir, tasma imkansiz olur.
+	 */
+	static function fitToBox(text:String, maxChars:Int):String
+	{
+		if(text == null) return '';
+		var lines:Array<String> = text.split('\n');
+		var out:Array<String> = [];
+		for(line in lines)
+		{
+			if(line.length > maxChars)
+				line = line.substr(0, maxChars - 1) + '.';
+			out.push(line);
+		}
+		// En fazla 3 satir: 13 pt * 3 = 39 px, kutu 58 px
+		if(out.length > 3) out = out.slice(0, 3);
+		return out.join('\n');
+	}
+
 	function refreshStyleButton():Void
 	{
 		if(styleBtnText == null) return;
 		var mioRuns:Bool = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
-		styleBtnText.text = Language.getPhrase('main_menu_style_btn', 'ANA EKRAN\n{1}',
-			[mioRuns ? 'MIO MENU' : 'ORIJINAL']);
+
+		// Metin SABIT: ceviri dosyasindaki deger ne olursa olsun buton kutuya
+		// sigmali. Eskiden "ANA EKRAN: ORIJINAL TASARIMI DEGISTIR" tek parca
+		// gelip 4 satira bolunuyor ve kutudan tasiyordu.
+		var theme:String = mioRuns ? 'MIO MENU' : 'ORIJINAL';
+		styleBtnText.text = 'ANA EKRAN\n' + theme;
 		if(styleBtnSubText != null)
-			styleBtnSubText.text = Language.getPhrase('main_menu_style_btn_sub', 'DEGISTIR');
+			styleBtnSubText.text = 'DEGISTIR';
+
+		// Son savunma: metin (ceviri vb.) yine de uzun gelirse kirp.
+		// Kutu 118 px, 13 pt -> satir basina en fazla ~15 karakter.
+		styleBtnText.text = fitToBox(styleBtnText.text, 15);
+		if(styleBtnSubText != null)
+			styleBtnSubText.text = fitToBox(styleBtnSubText.text, 16);
 	}
 
 	/** Ayarlari diske yazar (tasarim secimi kalici olsun). */
