@@ -99,10 +99,11 @@ jobs:
           grep -o 'version="[^"]*"' Project.xml | head -1
 
       - name: APK derle
+        id: apkbuild
+        continue-on-error: true
         env:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
-          set -uo pipefail
           haxelib setup ~/haxelib
 
           # Eski APK / eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp
@@ -110,25 +111,26 @@ jobs:
           rm -rf export/release/android/bin/app/build/outputs
           rm -rf export/release/android/obj
 
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 > /tmp/build.log 2>&1
-          RC=$?
+          # Log hem dosyaya hem ekrana: bir sonraki adım hataları annotation yapar.
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 2>&1 | tee /tmp/build.log
+          exit ${PIPESTATUS[0]}
 
-          echo "--- derleme çıktısının sonu ---"
-          tail -40 /tmp/build.log || true
+      - name: Derleme hatalarını yayınla
+        if: steps.apkbuild.outcome == 'failure'
+        run: |
+          {
+            echo "== derleme çıktısının sonu (40 satır) =="
+            tail -40 /tmp/build.log || echo "(log yok)"
+            echo "== hata satırları =="
+            grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|Expected|Exception|Killed|out of memory" /tmp/build.log | head -15 || true
+          } > /tmp/summary.txt
 
-          if [ "$RC" -ne 0 ]; then
-            # İş logları API'den indirilemiyor. GitHub adım başına en fazla
-            # 10 annotation kabul ediyor; bu yüzden hata satırlarını ::error::,
-            # logun sonunu ::warning:: olarak yayınlıyoruz.
-            grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|Expected|Exception" /tmp/build.log > /tmp/errs.txt || true
-            head -8 /tmp/errs.txt | while IFS= read -r line; do echo "::error::$line"; done
-            tail -8 /tmp/build.log > /tmp/tail.txt || true
-            while IFS= read -r line; do
-              if [ -n "$line" ]; then echo "::warning::son: $line"; fi
-            done < /tmp/tail.txt
-            echo "::error::lime build başarısız (çıkış kodu $RC)"
-            exit 1
-          fi
+          # GitHub adım başına en fazla 10 annotation kabul ediyor
+          head -10 /tmp/summary.txt | while IFS= read -r line; do
+            if [ -n "$line" ]; then echo "::error::$line"; fi
+          done
+          echo "::error::lime build başarısız - yukarıdaki satırlar derleyici çıktısıdır"
+          exit 1
 
       - name: Derleme doğrulaması (yeni APK mı, yeni kod içinde mi?)
         run: |
