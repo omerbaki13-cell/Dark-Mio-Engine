@@ -547,21 +547,22 @@ class MioWebSubState extends MusicBeatSubstate
 			var b:Int = out.indexOf(';', a);
 			if(b < 0 || b - a > 10) break;
 			var numPart:String = out.substring(a + 2, b);
-			var code:Int = -1;
+			// Statik platformlarda Int null olamaz: dogrudan Null<Int> kullan.
+			var parsed:Null<Int> = null;
 			try
 			{
-				code = (numPart.charAt(0) == 'x' || numPart.charAt(0) == 'X')
+				parsed = (numPart.charAt(0) == 'x' || numPart.charAt(0) == 'X')
 					? Std.parseInt('0x' + numPart.substring(1))
 					: Std.parseInt(numPart);
 			}
-			catch(e:Dynamic) { code = -1; }
+			catch(e:Dynamic) { parsed = null; }
 
-			if(code == null || code <= 0)
+			if(parsed == null || parsed <= 0)
 			{
 				out = out.substring(0, a) + out.substring(b + 1);
 				continue;
 			}
-			out = out.substring(0, a) + String.fromCharCode(code) + out.substring(b + 1);
+			out = out.substring(0, a) + String.fromCharCode(parsed) + out.substring(b + 1);
 		}
 		return out;
 	}
@@ -773,7 +774,6 @@ class MioWebSubState extends MusicBeatSubstate
 			var line:String = '';
 			for (w in words)
 			{
-				if(w == null) continue;
 				var candidate:String = (line.length == 0) ? w : line + ' ' + w;
 				if(candidate.length <= maxChars)
 				{
