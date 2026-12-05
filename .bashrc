@@ -11,16 +11,15 @@ alias gual='git pull origin main'
 alias gunc='read -p "Commit mesajı: " msg && git add . && git commit -m "$msg" && git push origin $(git branch --show-current)'
 
 # Mio-Engine Ayarlama Kısayolları
-alias sm='source ~/Vs-Code/Dark-Mio-Engine/.bashrc'
-alias nd='nano ~/Vs-Code/Dark-Mio-Engine/.bashrc'
-alias m='cd ~/Vs-Code/Dark-Mio-Engine/'
+alias sm='source ~/Dark-Mio-Engine/.bashrc'
+alias nd='nano ~/Dark-Mio-Engine/.bashrc'
+alias m='cd ~/Dark-Mio-Engine/'
 
-gda='echo jdjd'
 
 # Android Workflow (arm64)
 mio-build() {
   local REPO="omerbaki13-cell/Dark-Mio-Engine"
-  local BRANCH="arena/83e1d315-dark-mio-engine"
+  local BRANCH="main"
   local OUT_DIR="/sdcard/Mio-Engine"
 
   echo "🚀 Workflow başlatılıyor..."
