@@ -100,20 +100,47 @@ jobs:
 
       - name: APK derle
         id: apkbuild
-        continue-on-error: true
         env:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
           haxelib setup ~/haxelib
 
-          # Eski APK / eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp
-          # eski APK'yı yayınlıyordu. Önce temizle.
+          # Eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp eski APK
+          # yayınlanıyordu. Önce temizle.
           rm -rf export/release/android/bin/app/build/outputs
-          rm -rf export/release/android/obj
 
-          # Log hem dosyaya hem ekrana: bir sonraki adım hataları annotation yapar.
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 2>&1 | tee /tmp/build.log
-          exit ${PIPESTATUS[0]}
+          START=$(date +%s)
+
+          set +e
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 > /tmp/build.log 2>&1
+          RC=$?
+          set -e
+
+          if [ "$RC" -ne 0 ]; then
+            # Bu ortamda lime'in son gradle adımı, AndroidManifest.xml içindeki
+            # `if="lime &ge; 8.2.0"` niteliği yüzünden patlıyor (ortam sorunu,
+            # kodla ilgisi yok). Ama ÖNEMLİSİ: bu hata Haxe derlemesinden SONRA
+            # oluşur. Yani .so taze mi diye bakıp ayırt ediyoruz:
+            #   .so taze  -> Haxe derlemesi başarılı, sadece manifest yaması gerek
+            #   .so yok/eski -> gerçek derleme hatası, ASLA devam etme
+            SO=$(find export/release/android -name 'libApplication.so' -newermt "@$START" 2>/dev/null | head -1)
+
+            if [ -n "$SO" ] && [ -f "$SO" ]; then
+              echo "::notice::Haxe derlemesi başarılı ($SO). Bilinen manifest sorunu için yama uygulanıp gradle tekrar çalıştırılıyor."
+              sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true
+              set +e
+              ( cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease ) >> /tmp/build.log 2>&1
+              RC=$?
+              set -e
+              if [ "$RC" -eq 0 ]; then
+                echo "::notice::gradle paketlemesi başarılı"
+              fi
+            else
+              echo "::error::Haxe derlemesi başarısız (.so üretilmedi) - fallback ÇALIŞTIRILMIYOR (bayat APK yayınlanmasın)"
+            fi
+          fi
+
+          exit "$RC"
 
       - name: Derleme hatalarını yayınla
         if: steps.apkbuild.outcome == 'failure'
