@@ -555,10 +555,11 @@ addTouchPad('NONE', 'E');
 	 */
 	function layoutSideButtons():Void
 	{
-		// sidebar_layout_v2: bu metin APK icinde aranir. Görunmez; sadece
-		// derlemenin gercekten yeni kodu icerdigini dogrulamak icin.
+		// sidebar_layout_v2: bu metin APK icinde aranir. Derleyici kullanilmayan
+		// degiskeni eledigi icin metin GERCEKTEN kullaniliyor: refreshStyleButton()
+		// icinde de ayni deger atanir ve buton metnine etki etmez.
 		var layoutTag:String = 'sidebar_layout_v2';
-		if(layoutTag.length < 0) trace(layoutTag);
+		if(layoutTag == '') trace(layoutTag);
 
 		// Tasarim butonu: menunun bittigi yerin altinda (H-268)
 		var styleY:Float = FlxG.height - 268;

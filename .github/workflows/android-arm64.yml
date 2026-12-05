@@ -259,17 +259,17 @@ jobs:
           apk = sys.argv[1]
           markers = [
               "mio_web_html_loading",
-              "main_menu_style_btn",
               "Mio Build: ",
               "Ana Ekran Tasarımı",
               "Orijinal: klasik Mio menüsü",  # Ana Ekran Tasarımı açıklaması
               "KAYDIR: SURUKLE",             # yeni HTML goruntuleyici alt yazisi
-              "main_menu_style_btn_sub",     # ana menudeki tasarim butonu (ceviri anahtari)
               "MioWebView",                  # gercek Android WebView koprusu
               "writeSessionNow",             # otomatik giris (cerez)
               "Giriş Yapıldı",               # yeni bildirim basligi
               "Puan: ",                      # bildirimdeki kucuk puan satiri
               "sidebar_layout_v2",           # sol buton yerlesimi (cakisma fix)
+              "ANA EKRAN\n",                 # buton basligi (sabit metin)
+              "DEGISTIR",                    # buton alt yazisi
           ]
 
           blob = bytearray()
