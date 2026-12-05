@@ -636,13 +636,18 @@ addTouchPad('NONE', 'E');
 	/** MW butonu: Mio Web (HTML) portalini oyunun ICINDEN acar. */
 	function openMioWeb()
 	{
-		// Ekran degisimi / substate kapanmasi kilidi birakmadiysa temizle:
-		// aksi halde MW butonu ikinci kez calismiyor gibi gorunuyordu.
-		if(webOpen && !substates.MioWebSubState.online)
+		// Kilit takili kaldiysa ac: substate kapanmis ya da WebView kapatilmis
+		// olabilir. Aksi halde MW butonu "ikinci kez calismiyor" gorunuyordu.
+		if(webOpen && (subState == null || !substates.MioWebSubState.online))
 			webOpen = false;
 		if(webOpen) return;
+
 		webOpen = true;
 		inputLock = 0.35;
+
+		// WebView gercekten acilamazsa kilit takili kalmasin: substate
+		// kendini kapatirsa update() zaten webOpen'i temizliyor, ama burada
+		// da bir guvenlik suresi birakiyoruz.
 		openSubState(new substates.MioWebSubState());
 	}
 

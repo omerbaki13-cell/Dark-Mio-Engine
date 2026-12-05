@@ -551,10 +551,24 @@ class AdminNotifications
 		}
 		catch (e:Dynamic) {}
 
-		// Avatar: hesabin fotografi varsa isim yaninda kare olarak cizilir
-		_activePopup = new AdminNotificationPopup(header, name, pointsLine, color, function()
+		// Avatar: hesabin fotografi varsa isim yaninda kare olarak cizilir.
+		// ONEMLI: cached() sadece onbellege BAKAR, yukleme baslatmaz. Eski kod
+		// bu yuzden fotografi olan kullanicida bile rozet ciziyordu ("resim
+		// yukledim ama cikmiyor"). Burada load/fetch ile yuklemeyi baslatiyoruz
+		// ve fotograf gelince popup'i yeniden ciziyoruz.
+		var cachedAvatar:BitmapData = backend.Avatars.cached(name);
+		var popup:AdminNotificationPopup = new AdminNotificationPopup(header, name, pointsLine, color, function()
 		{
 			_activePopup = null;
-		}, backend.Avatars.cached(name));
+		}, cachedAvatar);
+		_activePopup = popup;
+
+		if (cachedAvatar == null)
+		{
+			backend.Avatars.fetch(name, function(bmp:BitmapData)
+			{
+				if (bmp != null && _activePopup == popup) popup.setAvatar(bmp);
+			});
+		}
 	}
 }

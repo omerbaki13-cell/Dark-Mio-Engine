@@ -305,6 +305,14 @@ jobs:
           else:
               print("::error::MioWebView sinifi APK icinde YOK - templates/android kullanilmamis!")
 
+          # MW duzeltmesi (senkron visible + retry) gercekten derlendi mi?
+          # Java log metni dex icinde duz string olarak bulunur.
+          mw_fix = b"webView olusturulamadi"
+          if mw_fix in dexblob:
+              print("::notice::MW duzeltmesi APK icinde (senkron visible + retry)")
+          else:
+              print("::error::MW duzeltmesi APK icinde YOK - eski MioWebView.java kullanildi!")
+
           # Yeni Turkce font gercekten paketlenmis mi?
           ttf = [a for a in assets if a.lower().endswith("vcr-tr.ttf")]
           if not ttf:

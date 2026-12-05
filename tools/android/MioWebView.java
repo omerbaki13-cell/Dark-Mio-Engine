@@ -49,6 +49,7 @@ public class MioWebView {
     private static final String COOKIE_NAME = "mio_session";
 
     private static WebView webView = null;
+    private static int retryCount = 0;
     private static FrameLayout container = null;
     private static boolean visible = false;
     private static String pendingSession = null;
@@ -199,10 +200,42 @@ public class MioWebView {
         }
     }
 
-    /** Sayfayı göster (URL verilirse oraya gider). */
+    /**
+     * Sayfayi goster (URL verilirse oraya gider).
+     *
+     * ONEMLI: ensureCreated() isi ana thread'e post ediyor, yani webView
+     * ancak o runnable calistiktan SONRA atanir. Eski kod burada
+     * "if (webView == null) return;" yaptigi icin ILK MW tiklamasi
+     * sessizce hicbir sey yapmiyordu (kullanici: "MW acilmiyor").
+     * Artik kutu bossa olusturma bitene kadar bekleniyor.
+     */
     public static void show(final String url) {
         if (url != null && url.length() > 0) startUrl = url;
-        if (webView == null) return;
+
+        if (webView == null || container == null) {
+            // Olusturma tamamlanmadi: bitene kadar bekle (en fazla 3 sn).
+            if (retryCount < 50) {
+                retryCount++;
+                getHandler().postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        show(url);
+                    }
+                }, 60);
+            } else {
+                retryCount = 0;
+                android.util.Log.e("MioWebView", "webView olusturulamadi (3 sn)");
+            }
+            return;
+        }
+        retryCount = 0;
+
+        // SENKRON ISARET: Haxe tarafi her karede isVisible() soruyor. Eski kod
+        // visible=true'yu asenkron runnable icinde atadigi icin ilk karede false
+        // donuyor, substate "WebView kapandi" sanip hemen kapaniyordu. MW tam
+        // olarak bu yuzden hic acilmiyordu. Istegi post etmeden once isaretle.
+        visible = true;
+
         getHandler().post(new Runnable() {
             @Override
             public void run() {
@@ -218,6 +251,7 @@ public class MioWebView {
                     }
                     visible = true;
                 } catch (Throwable t) {
+                    visible = false;
                     android.util.Log.e("MioWebView", "gösterme hatası: " + t);
                 }
             }
@@ -225,7 +259,7 @@ public class MioWebView {
     }
 
     public static void hide() {
-        if (webView == null) return;
+        if (webView == null || container == null) return;
         getHandler().post(new Runnable() {
             @Override
             public void run() {

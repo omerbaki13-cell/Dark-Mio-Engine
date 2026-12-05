@@ -39,6 +39,13 @@ class AdminNotificationPopup extends Sprite
 	/** Avatar kenari (kare). */
 	inline static var AVATAR:Float = 56;
 
+	// Avatar sonradan geldiginde yeniden cizmek icin saklanan degerler
+	var _avatarData:BitmapData = null;
+	var _avatarName:String = '';
+	var _avatarX:Float = 26;
+	var _avatarY:Float = 30;
+	var _avatarDrawn:BitmapData = null;
+
 	/**
 	 * @param headerText  "Giriş Yapıldı" / "Giriş Yapılmadı"
 	 * @param detailLine  kullanici adi (alt satir kucuk: "Puan: N")
@@ -51,6 +58,14 @@ class AdminNotificationPopup extends Sprite
 	{
 		super();
 		this.onFinish = onFinish;
+
+		// Avatar sonradan gelebilir: Loader.loadBytes ASENKRON calisiyor.
+		// Popup acildiginda fotograf hazir degilse rozet ciziliyor ve eskiden
+		// bir daha GUNCELLENMIYORDU ("resim yukledim ama cikmiyor" sikayeti).
+		this._avatarData = avatarData;
+		this._avatarName = (detailLine != null) ? detailLine : '';
+		this._avatarX = 26;
+		this._avatarY = (boxH - AVATAR) * 0.5;
 
 		var header:String = (headerText != null) ? headerText : '';
 		var name:String = (detailLine != null) ? detailLine : '';
@@ -71,9 +86,10 @@ class AdminNotificationPopup extends Sprite
 		graphics.endFill();
 
 		// --- Avatar (kare) ---
-		var avX:Float = 26;
-		var avY:Float = (boxH - AVATAR) * 0.5;
+		var avX:Float = _avatarX;
+		var avY:Float = _avatarY;
 		drawAvatar(avatarData, avX, avY, name);
+		_avatarDrawn = avatarData;
 
 		// --- Metinler ---
 		var textX:Float = avX + AVATAR + 18;
@@ -112,6 +128,32 @@ class AdminNotificationPopup extends Sprite
 		this.scaleY = lastScale;
 		this.x = ((FlxG.width - boxW) * 0.5) * lastScale;
 		this.y = -(boxH + 20) * lastScale;
+	}
+
+	/**
+	 * Avatar sonradan hazir olunca cagrilir (agdan geldiginde).
+	 * Fotograf yoksa rozet kalir; varsa kare fotograf cizilir.
+	 */
+	public function setAvatar(data:BitmapData):Void
+	{
+		if (data == null || _avatarDrawn == data) return;
+		_avatarData = data;
+		_avatarDrawn = data;
+		redrawAvatar();
+	}
+
+	/** Avatar alanini temizleyip yeniden cizer (rozet -> fotograf). */
+	function redrawAvatar():Void
+	{
+		// Sadece avatar kutusunun kapladigi alani temizle; metinlere dokunma.
+		try
+		{
+			graphics.beginFill(0xFF1B122A, 0.96);
+			graphics.drawRect(_avatarX - 4, _avatarY - 4, AVATAR + 8, AVATAR + 8);
+			graphics.endFill();
+		}
+		catch (e:Dynamic) { return; }
+		drawAvatar(_avatarData, _avatarX, _avatarY, _avatarName);
 	}
 
 	/** Avatar yoksa bas harfli kare rozet cizer. */
