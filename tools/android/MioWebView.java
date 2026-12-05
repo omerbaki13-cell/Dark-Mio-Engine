@@ -59,6 +59,15 @@ public class MioWebView {
     public static volatile boolean pageReady = false;
     public static volatile String lastError = null;
 
+    /** dp -> piksel (yogunluga gore olcek). */
+    private static int dp(Context ctx, int value) {
+        try {
+            return (int) (value * ctx.getResources().getDisplayMetrics().density + 0.5f);
+        } catch (Throwable t) {
+            return value * 2;
+        }
+    }
+
     private static Handler getHandler() {
         return new Handler(Looper.getMainLooper());
     }
@@ -118,6 +127,32 @@ public class MioWebView {
                     root.addView(wv, new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT));
+
+                    // --- GERI DON SERIDI ---
+                    // WebView tam ekran kapladigi icin kapatma yolu YOKTU;
+                    // kullanici "acildi ama geri don yok" dedi. Ustune her
+                    // zaman gorunen bir GERI dugmesi ekliyoruz.
+                    android.widget.Button backBtn = new android.widget.Button(activity);
+                    backBtn.setText("← GERI DON");
+                    backBtn.setTextSize(15f);
+                    backBtn.setAllCaps(false);
+                    backBtn.setTextColor(Color.parseColor("#FFD34D"));
+                    backBtn.setBackgroundColor(Color.parseColor("#E61A1128"));
+                    backBtn.setPadding(dp(activity, 18), dp(activity, 10), dp(activity, 18), dp(activity, 10));
+                    backBtn.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            hide();
+                        }
+                    });
+
+                    FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    bp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                    bp.leftMargin = dp(activity, 14);
+                    bp.topMargin = dp(activity, 14);
+                    root.addView(backBtn, bp);
 
                     webView = wv;
                     container = root;

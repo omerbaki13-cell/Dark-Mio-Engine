@@ -307,6 +307,12 @@ jobs:
 
           # MW duzeltmesi (senkron visible + retry) gercekten derlendi mi?
           # Java log metni dex icinde duz string olarak bulunur.
+          # Geri don seridi (kullanici: "acildi ama geri don yok")
+          if b"GERI DON" in dexblob:
+              print("::notice::WebView geri don seridi APK icinde")
+          else:
+              print("::error::WebView geri don seridi APK icinde YOK!")
+
           mw_fix = b"webView olusturulamadi"
           if mw_fix in dexblob:
               print("::notice::MW duzeltmesi APK icinde (senkron visible + retry)")
