@@ -114,6 +114,25 @@ jobs:
           # Orijinal akıştaki gibi: önce lime, olmazsa manifest yaması + gradle.
           # Taze olmayan .so paketlenirse DOĞRULAMA adımı yakalar.
           START=$(date +%s)
+
+          # ------------------------------------------------------------------
+          # WebView köprüsünü lime'in KENDİ Android şablonuna enjekte et.
+          # Repodaki templates/android/template/ eksik/bayat olduğu için
+          # <template> ile override etmek her şeyi bozuyordu (yeni kod
+          # APK'ya hiç girmiyordu). Bu yüzden lime'in gerçek şablonunu
+          # olduğu gibi kullanıp sadece Java dosyamızı + iznini ekliyoruz.
+          # ------------------------------------------------------------------
+          LIME_APP=$(dirname "$(find ~/haxelib/lime -path '*templates/android/template/app/build.gradle' | head -1)")
+          if [ -n "$LIME_APP" ] && [ -d "$LIME_APP" ]; then
+            echo "lime android sablonu: $LIME_APP"
+            mkdir -p "$LIME_APP/src/main/java/com/mio/engine"
+            cp tools/android/MioWebView.java "$LIME_APP/src/main/java/com/mio/engine/MioWebView.java"
+            echo "::notice::MioWebView.java lime sablonuna enjekte edildi"
+            python3 tools/patch_gradle_jnilibs.py "$LIME_APP/build.gradle"
+          else
+            echo "::error::lime android sablonu bulunamadi - WebView enjekte edilemedi"
+          fi
+
           set +e
           haxelib run lime build android -arm64 -release -DHXCPP_ARM64 2>&1 | tee /tmp/build.log
           RC=${PIPESTATUS[0]}
