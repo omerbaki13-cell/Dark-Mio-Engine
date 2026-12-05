@@ -114,17 +114,39 @@ jobs:
             cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease;
           }
 
-      - name: Derleme doğrulaması (yeni kod gerçekten derlendi mi?)
+      - name: Derleme doğrulaması (yeni APK mı, yeni kod içinde mi?)
         run: |
           set -euo pipefail
-          echo "--- obj içinde aranan sınıflar:"
-          find export/release/android -name "MioWebSubState*" | head -5
-          find export/release/android -name "VisualsSettingsSubState*" | head -5
-          test -n "$(find export/release/android -name 'MioWebSubState*' | head -1)" || {
-            echo "::error::MioWebSubState derlenmemiş! (cache/eski export sorunu)"; exit 1; }
+
           APK=$(find export/release/android/bin -name "*.apk" | head -1)
           echo "APK: $APK"
           test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
+
+          # 1) APK bu derlemede mi üretildi? (eski dosya yayınlanmasın)
+          AGE_MIN=$(( ( $(date +%s) - $(stat -c %Y "$APK") ) / 60 ))
+          echo "APK yaşı: ${AGE_MIN} dakika"
+          if [ "$AGE_MIN" -gt 90 ]; then
+            echo "::error::APK $AGE_MIN dakika önce üretilmiş - eski dosya! Derleme gerçekten çalışmadı."
+            exit 1
+          fi
+
+          # 2) Yeni kaynak gerçekten derlenmiş mi? (imza metinleri .so içinde olmalı)
+          SO=$(find export/release/android/bin -name "libApplicationMain.so" | head -1)
+          echo "SO: $SO"
+          test -n "$SO" || { echo "::error::libApplicationMain.so bulunamadı"; exit 1; }
+
+          for MARKER in "mio_web_html_loading" "Mio Build: " "main_menu_style_btn"; do
+            if grep -aq "$MARKER" "$SO"; then
+              echo "OK: '$MARKER' derlenmiş"
+            else
+              echo "::error::'$MARKER' .so içinde yok - yeni kod derlenmemiş (eski export/cache)"
+              exit 1
+            fi
+          done
+
+          # 3) Ana ekran tasarımı ayarı gerçekten kodda mı?
+          grep -aq "Ana Ekran Tasar" "$SO" || { echo "::error::Ana Ekran Tasarımı ayarı .so içinde yok"; exit 1; }
+          echo "Ana Ekran Tasarımı ayarı doğrulandı."
 
       - uses: actions/upload-artifact@v4
         with:
