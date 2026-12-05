@@ -129,6 +129,15 @@ class MioWebSubState extends MusicBeatSubstate
 		super();
 		online = true;
 
+		// MW tiklandiginda ONCE bos oyun ici panel ciziliyordu, sonra WebView
+		// ustune geliyordu (ekran goruntusundeki bos kutular). WebView varsa
+		// FlxSprite/FlxText'lerin HICBIRINI olusturmuyoruz.
+		if(MioWebView.available())
+		{
+			openNativeWeb();
+			return;
+		}
+
 		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF120D1C);
 		bg.scrollFactor.set();
 		add(bg);
@@ -291,15 +300,8 @@ class MioWebSubState extends MusicBeatSubstate
 
 		addTouchPad('NONE', 'B');
 
-		// Android'de GERÇEK WebView ile aç: site kendi CSS'iyle çizilir.
-		// Hesap açıksa oturum çerezi önceden yazılır (şifre sorulmaz).
-		if(MioWebView.available())
-		{
-			openNativeWeb();
-			return;
-		}
-
-		// WebView yoksa (masaüstü) eski oyun içi görünüm
+		// WebView varsa new() icinde acilip panel hic kurulmadi; buraya gelinmez.
+		// WebView yoksa (masaustu) eski oyun ici gorunum:
 		if(ClientPrefs.data.webPortalUrlBar)
 		{
 			loadHtmlPage();
@@ -1613,10 +1615,24 @@ class MioWebSubState extends MusicBeatSubstate
 
 	override function update(elapsed:Float)
 	{
-		syncNativeWeb();
 		if(nativeWeb)
 		{
-			// WebView oyunun uzerinde; arkada kalan cizimi isleme gerek yok
+			// WebView oyunun uzerinde. Kapatma yollari:
+			//  - Android geri tusu (BACK / ESC)
+			//  - oyunun kendi GERI tusu (controller B / UI_BACK)
+			//  - Java tarafi WebView'i gizlerse (site ici KAPAT vb.)
+			var backPressed:Bool = false;
+			#if android
+			backPressed = FlxG.android.justPressed(FlxG.android.BACK);
+			#end
+			var uiBack:Bool = (controls != null && controls.BACK);
+			if(backPressed || uiBack || !MioWebView.visible())
+			{
+				// Once WebView'i kapat, sonra substate'i
+				MioWebView.close();
+				nativeWeb = false;
+				closeWeb();
+			}
 			super.update(elapsed);
 			return;
 		}
