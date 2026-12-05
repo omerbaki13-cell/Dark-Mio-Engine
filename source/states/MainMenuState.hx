@@ -266,6 +266,7 @@ styleBtnSubText.scrollFactor.set();
 add(styleBtnSubText);
 
 refreshStyleButton();
+layoutSideButtons();
 
 isMioMenu = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
 // Mio Menu temasinda tasarim butonunu panel üstüne ayrica koyuyoruz
@@ -340,16 +341,13 @@ addTouchPad('NONE', 'E');
 		botStrip.scrollFactor.set();
 		insert(layer++, botStrip);
 
-		// "MW" butonu: sol sutunun en altina
-		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, FlxG.height - 196);
-		if(mwBtnBg != null) mwBtnBg.setPosition(32, FlxG.height - 192);
-		if(mwBtnText != null) mwBtnText.setPosition(32, FlxG.height - 189);
-
-		// ANA EKRAN TASARIMI butonu: MW'nin hemen ustunde
-		if(styleBtnBorder != null) { styleBtnBorder.setPosition(28, FlxG.height - 268); styleBtnBorder.visible = true; }
-		if(styleBtnBg != null) { styleBtnBg.setPosition(32, FlxG.height - 264); styleBtnBg.visible = true; }
-		if(styleBtnText != null) { styleBtnText.setPosition(32, FlxG.height - 260); styleBtnText.visible = true; }
-		if(styleBtnSubText != null) { styleBtnSubText.setPosition(32, FlxG.height - 230); styleBtnSubText.visible = true; }
+		// "MW" ve tasarim butonlari: tek kaynaktan yerlestir (cakisma olmasin).
+		// Tasarim butonu Mio Menu'de de gorunur kalsin ki kullanici geri donebilsin.
+		if(styleBtnBorder != null) styleBtnBorder.visible = true;
+		if(styleBtnBg != null) styleBtnBg.visible = true;
+		if(styleBtnText != null) styleBtnText.visible = true;
+		if(styleBtnSubText != null) styleBtnSubText.visible = true;
+		layoutSideButtons();
 
 		// Sol sutun basligi
 		var leftTitle:FlxText = new FlxText(28, 74, Std.int(shadeWidth - 40), 'MIO ENGINE', 18);
@@ -548,6 +546,30 @@ addTouchPad('NONE', 'E');
 	var inputLock:Float = 0;
 
 	/** Ana ekran tasarimi butonunun yazisini guncel ayara gore tazeler. */
+	/**
+	 * MW ve "ANA EKRAN TASARIMI" butonlarini sol alt koseye yerlestirir.
+	 * Eskiden SABIT koordinat (y=228 / y=344) kullaniliyordu; Orijinal temada
+	 * bu degerler degismedigi icin butonlar ekranin ustunde, klasik menu
+	 * ogelerinin uzerine biniyordu (ekran goruntusundeki dagink gorunum).
+	 * Artik ikisi de ekran yuksekligine gore konumlaniyor ve ust uste binmiyor.
+	 */
+	function layoutSideButtons():Void
+	{
+		// Tasarim butonu: menunun bittigi yerin altinda (H-268)
+		var styleY:Float = FlxG.height - 268;
+		if(styleBtnBorder != null) styleBtnBorder.setPosition(28, styleY);
+		if(styleBtnBg != null) styleBtnBg.setPosition(32, styleY + 4);
+		if(styleBtnText != null) styleBtnText.setPosition(32, styleY + 10);
+		if(styleBtnSubText != null) styleBtnSubText.setPosition(32, styleY + 52);
+
+		// MW butonu: tasarim butonunun hemen altinda (H-186), cakisma yok
+		var mwY:Float = FlxG.height - 186;
+		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, mwY);
+		if(mwBtnBg != null) mwBtnBg.setPosition(32, mwY + 4);
+		if(mwBtnText != null) mwBtnText.setPosition(32, mwY + 12);
+		if(mwBtnSubText != null) mwBtnSubText.setPosition(32, mwY + 66);
+	}
+
 	function refreshStyleButton():Void
 	{
 		if(styleBtnText == null) return;
