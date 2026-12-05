@@ -77,11 +77,77 @@ def check_null_basics(lines):
                 out.append((i, "'%s' (%s) null ile karsilastiriliyor" % (name, basics[name][1])))
     return out
 
+# ---------------------------------------------------------------------------
+# TIP KONTROLU (hafif)
+# ---------------------------------------------------------------------------
+# Derleme hatasi olarak geri donen en sik hata: bir tipin import'u eksik.
+# Ornek: "import openfl.display.BitmapData;" olmadan "BitmapData" kullanmak
+# -> "Type not found : BitmapData". hxcpp bunu ancak CI'da yakaliyordu.
+#
+# Burada her dosyadaki bilinen tip adlarini tarayip, o dosyada (veya ona
+# import edilmeden) tanimli/import edilmis mi diye bakiyoruz.
+# ---------------------------------------------------------------------------
+
+# SADECE import olmadan DERLENMEYEN tipler.
+# Haxe'de bazi isimler (Lib, Json, Http, FlxG) paket kokunden otomatik
+# cozuluyor; onlari listeye koymak yuzlerce yanlis pozitif uretiyordu.
+REQUIRED_IMPORTS = {
+    'BitmapData': 'openfl.display.BitmapData',
+    'ByteArray': 'openfl.utils.ByteArray',
+    'LoaderInfo': 'openfl.display.LoaderInfo',
+    'IOErrorEvent': 'openfl.events.IOErrorEvent',
+}
+
+
+def check_missing_imports(path):
+    """Kullanilan ama import edilmemis tipleri bulur."""
+    try:
+        src = open(path, encoding='utf-8', errors='replace').read()
+    except OSError:
+        return []
+
+    code = strip_noise(src)
+    lines = code.split('\n')
+
+    imported = set()
+    for line in lines:
+        st = line.strip()
+        if st.startswith('import '):
+            imported.add(st[7:].rstrip(';').strip())
+        elif st.startswith('package '):
+            pkg = st[8:].rstrip(';').strip()
+            if pkg:
+                imported.add(pkg)
+
+    problems = []
+    for i, line in enumerate(lines, 1):
+        st = line.strip()
+        if st.startswith('import ') or st.startswith('package '):
+            continue
+        for typ, imp in REQUIRED_IMPORTS.items():
+            # kelime siniri ile ara; tipin kendisi import edilmis mi?
+            if not re.search(r'\b' + re.escape(typ) + r'\b', st):
+                continue
+            if imp in imported or typ in imported:
+                continue
+            # ayni paketteyse (package backend -> backend.Avatars) gerek yok
+            ok = any(x.endswith('.' + typ) or x == typ for x in imported)
+            if ok:
+                continue
+            problems.append((i, f"'{typ}' kullanilmis ama import edilmemis "
+                                f"(ekle: import {imp};)"))
+            break
+    return problems
+
+
 def main():
     files = sys.argv[1:] or sorted(glob.glob('source/**/*.hx', recursive=True))
     total = 0
     for f in files:
         for line, msg in check_file(f):
+            print(f'{f}:{line}: {msg}')
+            total += 1
+        for line, msg in check_missing_imports(f):
             print(f'{f}:{line}: {msg}')
             total += 1
     print(f'{total} sorun ({len(files)} dosya)')

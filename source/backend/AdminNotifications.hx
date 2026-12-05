@@ -1,6 +1,7 @@
 package backend;
 
 import flixel.util.FlxSave;
+import openfl.display.BitmapData;
 import haxe.Http;
 import haxe.Json;
 import objects.AdminNotificationPopup;
