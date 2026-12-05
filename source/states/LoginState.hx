@@ -20,7 +20,7 @@ class LoginState extends MusicBeatState
 {
 	// Hesap sunucusu (puan / liderlik / yonetim). PlayState'teki skor gonderimi de
 	// bu adresi kullanir; tek yerden degistirmek icin public.
-	public static var SERVER_URL:String = "https://dark-mio-engine.onrender.com";
+	public static var SERVER_URL:String = backend.ServerConfig.URL;
 
 	var usernameInput:TextField;
 	var passwordInput:TextField;

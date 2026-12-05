@@ -1,6 +1,9 @@
 name: Android Build (arm64)
 on:
   workflow_dispatch:
+  # PR acildiginda/guncellendiginde de derleme calissin (APK artifact'i uretilsin)
+  pull_request:
+    types: [opened, reopened, synchronize]
 
 permissions:
   contents: write
@@ -31,25 +34,28 @@ jobs:
             ~/.lime
           key: haxelib-android-arm64-v4
 
-      - name: C++ ve Gradle önbelleği
+      # ÖNEMLİ: 'export' klasörü ARTIK önbelleğe alınmıyor.
+      # Eski export geri yüklendiğinde hxcpp yeniden derleme yapmıyor ve
+      # workflow "başarılı" görünürken ESKİ APK yayınlanıyordu (Ana Ekran
+      # Tasarımı ayarı bu yüzden hiç görünmüyordu). Sadece gradle indirmeleri
+      # önbellekte kalsın.
+      - name: Gradle önbelleği
         uses: actions/cache@v4
         with:
           path: |
-            export
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: build-cache-arm64-${{ hashFiles('source/**', 'Project.xml') }}
+          key: gradle-arm64-${{ hashFiles('Project.xml') }}
           restore-keys: |
-            build-cache-arm64-
+            gradle-arm64-
 
       - name: Haxe kütüphaneleri
-        if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
           haxelib setup ~/haxelib
-          haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp
+          haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp || true
           haxelib install format
           haxelib install hxp
-          haxelib git lime https://github.com/kittycathy233/lime
+          haxelib git lime https://github.com/kittycathy233/lime || true
           haxelib install openfl
           haxelib install flixel 5.8.0
           haxelib install flixel-addons 3.3.2
@@ -58,15 +64,14 @@ jobs:
           haxelib install hscript-iris
           haxelib install flxanimate
           # linc_luajit arm64 uyumsuzluğunu gidermek için build.sh ile yeniden derleme
-          haxelib git linc_luajit https://github.com/superpowers04/linc_luajit
+          haxelib git linc_luajit https://github.com/superpowers04/linc_luajit || true
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           haxelib install hxcpp-debug-server || true
 
       - name: Lime ve Android ayarı
-        if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
           haxelib setup ~/haxelib
-          cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml
+          cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml || true
           haxelib run lime setup -y
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;25.2.9519653" >/dev/null
           NDK=$ANDROID_HOME/ndk/25.2.9519653
@@ -84,25 +89,114 @@ jobs:
           # Tüm haxelib XML şablonlarındaki geçersiz if="lime &ge; 8.2.0" ifadesini temizle
           find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
           # Lime rebuild komutuna -Dvorbis-pic ekle
-          haxelib run lime rebuild android -arm64 -Dvorbis-pic
+          haxelib run lime rebuild android -arm64 -Dvorbis-pic || true
+
+      - name: Derleme damgası (hangi APK olduğu görünsün)
+        run: |
+          STAMP="$(date -u +%Y%m%d-%H%M)"
+          echo "BUILD_STAMP=$STAMP" >> $GITHUB_ENV
+          sed -i -E "s|version=\"[^\"]*\" company|version=\"0.1.0-mio-$STAMP\" company|" Project.xml
+          grep -o 'version="[^"]*"' Project.xml | head -1
 
       - name: APK derle
         env:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
-          set -x
+          set -euo pipefail
           haxelib setup ~/haxelib
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease)
+          # Eski APK / eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp
+          # eski APK'yı yayınlıyordu. Önce temizle.
+          rm -rf export/release/android/bin/app/build/outputs
+          rm -rf export/release/android/obj
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || {
+            echo "::warning::lime build basarisiz oldu, gradle ile tekrar deneniyor";
+            sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true;
+            cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease;
+          }
+
+      - name: Derleme doğrulaması (yeni APK mı, yeni kod içinde mi?)
+        run: |
+          set -euo pipefail
+
+          APK=$(find export/release/android/bin -name "*.apk" -newermt '-90 minutes' | head -1)
+          test -n "$APK" || APK=$(find export/release/android/bin -name "*.apk" | head -1)
+          echo "APK=$APK" >> $GITHUB_ENV
+          echo "APK: $APK"
+          test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
+
+          # 1) APK bu derlemede mi üretildi? (eski dosya yayınlanmasın)
+          AGE_MIN=$(( ( $(date +%s) - $(stat -c %Y "$APK") ) / 60 ))
+          echo "APK yaşı: ${AGE_MIN} dakika"
+          if [ "$AGE_MIN" -gt 90 ]; then
+            echo "::error::APK $AGE_MIN dakika önce üretilmiş - eski dosya! Derleme gerçekten çalışmadı."
+            exit 1
+          fi
+
+          # 2) APK içinde bu derlemenin izleri var mı?
+          #    Haxe metinleri .so içine UTF-16LE yazılıyor ve STB_GNU_UNIQUE
+          #    sembollerinden dolayı araya \0 giriyor; bu yüzden UTF-16
+          #    baytlarını \0'ları atarak arıyoruz.
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+
+          apk = sys.argv[1]
+          markers = [
+              "mio_web_html_loading",
+              "main_menu_style_btn",
+              "Mio Build: ",
+              "Ana Ekran Tasarımı",
+              "Orijinal: klasik Mio menüsü",  # Ana Ekran Tasarımı açıklaması
+          ]
+
+          blob = bytearray()
+          with zipfile.ZipFile(apk) as z:
+              for info in z.infolist():
+                  if info.filename.endswith(".so"):
+                      try:
+                          blob += z.read(info)
+                      except Exception:
+                          pass
+
+          print(f"okunan .so verisi: {len(blob) / 1e6:.1f} MB")
+          if not blob:
+              print("::error::APK içinde .so bulunamadı")
+              sys.exit(1)
+
+          flat = bytes(b for b in blob if b != 0)  # UTF-16 -> ASCII görünümü
+
+          def present(marker):
+              return (marker.encode("utf-8") in blob
+                      or marker.encode("utf-16-le") in blob
+                      or marker.encode("ascii", "ignore") in flat)
+
+          missing = []
+          for m in markers:
+              found = present(m)
+              print(("OK    " if found else "EKSİK ") + m)
+              if not found:
+                  missing.append(m)
+
+          if missing:
+              print("::error::Şu metinler APK içinde yok - yeni kod derlenmemiş: " + ", ".join(missing))
+              sys.exit(1)
+
+          print("Doğrulama tamam: bu APK yeni kodu içeriyor.")
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
           name: Mio-Engine-apk
-          path: export/release/android/bin/app/build/outputs/apk/**/*.apk
+          path: ${{ env.APK }}
 
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK=$(find export -name "*.apk" | head -1)
+          set -euo pipefail
+          # Doğrulama adımından geçen dosyanın TA KENDİSİ yayınlanır
+          APK="$APK"
+          test -f "$APK" || { echo "::error::Doğrulanmış APK bulunamadı: $APK"; exit 1; }
           gh release delete arm64-latest --cleanup-tag -y || true
-          gh release create arm64-latest "$APK" --title "arm64 build" --notes "arm64 only"
+          gh release create arm64-latest "$APK" \
+            --title "arm64 build $BUILD_STAMP" \
+            --notes "arm64 only · build $BUILD_STAMP · Mio Menu + oyun içi MW portalı dahil"

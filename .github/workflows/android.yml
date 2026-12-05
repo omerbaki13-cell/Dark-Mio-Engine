@@ -31,16 +31,17 @@ jobs:
             ~/.lime
           key: haxelib-android-universal-v2
 
-      - name: C++ ve Gradle önbelleği
+      # 'export' ARTIK önbelleğe alınmıyor: eski export geri gelince hxcpp
+      # yeniden derlemiyor ve eski APK yayınlanıyordu.
+      - name: Gradle önbelleği
         uses: actions/cache@v4
         with:
           path: |
-            export
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: build-cache-universal-${{ hashFiles('source/**', 'Project.xml') }}
+          key: gradle-universal-${{ hashFiles('Project.xml') }}
           restore-keys: |
-            build-cache-universal-
+            gradle-universal-
 
       - name: Haxe kütüphaneleri
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
@@ -81,11 +82,31 @@ jobs:
           find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
           haxelib run lime rebuild android -arm64 -armv7 -x86 -Dvorbis-pic
 
+      - name: Derleme damgası (hangi APK olduğu görünsün)
+        run: |
+          STAMP="$(date -u +%Y%m%d-%H%M)"
+          echo "BUILD_STAMP=$STAMP" >> $GITHUB_ENV
+          sed -i -E "s|version=\"[^\"]*\" company|version=\"0.1.0-mio-$STAMP\" company|" Project.xml
+          grep -o 'version="[^"]*"' Project.xml | head -1
+
       - name: APK derle
         run: |
-          set -x
+          set -euo pipefail
           haxelib setup ~/haxelib
-          haxelib run lime build android -arm64 -armv7 -x86 -release || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease)
+          # eski çıktı kalmasın (eski APK yayınlanmasın)
+          rm -rf export/release/android/bin/app/build/outputs
+          rm -rf export/release/android/obj
+          haxelib run lime build android -arm64 -armv7 -x86 -release
+
+      - name: Derleme doğrulaması (yeni kod gerçekten derlendi mi?)
+        run: |
+          set -euo pipefail
+          find export/release/android -name "MioWebSubState*" | head -3
+          test -n "$(find export/release/android -name 'MioWebSubState*' | head -1)" || {
+            echo "::error::MioWebSubState derlenmemiş! (eski export/cache sorunu)"; exit 1; }
+          APK=$(find export/release/android/bin -name "*.apk" | head -1)
+          test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
+          echo "APK: $APK"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -96,6 +117,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           APK=$(find export -name "*.apk" | head -1)
+          test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
           gh release delete android-latest --cleanup-tag -y || true
-          gh release create android-latest "$APK" --title "universal android build" --notes "universal android build"
+          gh release create android-latest "$APK" --title "universal android build $BUILD_STAMP" --notes "universal android build $BUILD_STAMP"

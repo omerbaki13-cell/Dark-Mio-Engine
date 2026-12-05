@@ -2,6 +2,10 @@ package substates;
 
 import haxe.Http;
 import haxe.Json;
+import flixel.FlxObject;
+import backend.ServerConfig;
+import backend.UserSession;
+import backend.ClientPrefs;
 
 /**
  * MIO WEB – OYUN ICI WEB (HTML PORTAL) GORUNTULEYICI
@@ -24,6 +28,9 @@ import haxe.Json;
  */
 class MioWebSubState extends MusicBeatSubstate
 {
+	/** Bu substate acik oldugu surece true (main menu yeniden acilirsa kilidi birakir). */
+	public static var online:Bool = false;
+
 	inline static var LINE_H:Float = 27;
 
 	var bg:FlxSprite;
@@ -66,13 +73,17 @@ class MioWebSubState extends MusicBeatSubstate
 
 	var tab:Int = 0;
 
-	/** Hesap sunucusu adresi: tek kaynak LoginState.SERVER_URL. */
+	// Etkilesim / durum alanlari (Haxe'de kullanilan her alan sinif basinda tanimli olmali)
+	var dragActive:Bool = false;
+	var dragStartY:Float = 0;
+	var dragStartScroll:Float = 0;
+	var inputLock:Float = 0.3;
+	var dataApplied:Bool = false;
+
+	/** Hesap sunucusu adresi: tek kaynak backend.ServerConfig. */
 	function serverUrl():String
 	{
-		var url:String = states.LoginState.SERVER_URL;
-		if(url == null || url.length == 0) url = 'https://dark-mio-engine.onrender.com';
-		while(url.endsWith('/')) url = url.substr(0, url.length - 1);
-		return url;
+		return ServerConfig.base();
 	}
 
 	// --- veriler (arka plan thread'i doldurur) ---
@@ -95,10 +106,25 @@ class MioWebSubState extends MusicBeatSubstate
 	var boardReady:Bool = false;
 	var boardPending:Bool = false;
 
+	// --- OYUN ICI GERCEK WEB SAYFASI (server/web/index.html) ---
+	var htmlLoaded:Bool = false;
+	var htmlRendered:Bool = false;
+	var htmlLoading:Bool = false;
+	var htmlPage:Int = 0;            // 0 = ana sayfa, sonrasi ayri sayfalar
+	var htmlPages:Array<String> = []; // sayfa metinleri (satirlara bolunmus)
+	var htmlTitles:Array<String> = [];
+	var htmlUrl:String = '';
+	var urlBarBg:FlxSprite;
+	var urlBarText:FlxText;
+	var pageBgs:Array<FlxSprite> = [];
+	var pageTexts:Array<FlxText> = [];
+	var pageFooter:FlxText;
+
 	// In-game web portalini gosterecegimiz adres
 	public function new()
 	{
 		super();
+		online = true;
 
 		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF120D1C);
 		bg.scrollFactor.set();
@@ -236,7 +262,43 @@ class MioWebSubState extends MusicBeatSubstate
 		claimBtnText.visible = false;
 		add(claimBtnText);
 
+		// ---- gercek web sayfasi gorunumu icin adres cubugu ve sayfa kutulari ----
+		urlBarBg = new FlxSprite(34, 124).makeGraphic(FlxG.width - 68, 40, 0xFF241A36);
+		urlBarBg.scrollFactor.set();
+		add(urlBarBg);
+
+		urlBarText = new FlxText(46, 134, FlxG.width - 92, '', 15);
+		urlBarText.setFormat(Paths.font("vcr.ttf"), 15, 0xFFB9A6E8, LEFT);
+		urlBarText.scrollFactor.set();
+		add(urlBarText);
+
+		// Tek, tam boy sayfa karti (gercek web sayfasi gorunumu)
+		var pageCardH:Int = Std.int(FlxG.height - 176 - 76);
+		var card:FlxSprite = new FlxSprite(60, 176).makeGraphic(Std.int(FlxG.width - 120), pageCardH, 0xFF241A36);
+		card.scrollFactor.set();
+		card.visible = false;
+		add(card);
+		pageBgs.push(card);
+
+		var txt:FlxText = new FlxText(78, 190, Std.int(FlxG.width - 156), '', 17);
+		txt.setFormat(Paths.font("pixel-latin.ttf"), 17, 0xFFF2ECFF, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		txt.scrollFactor.set();
+		txt.visible = false;
+		add(txt);
+		pageTexts.push(txt);
+
+		// Sayfa gostergesi (orn. SAYFA 1/3) + dokunma ipucu
+		pageFooter = new FlxText(60, FlxG.height - 74, FlxG.width - 120, '', 15);
+		pageFooter.setFormat(Paths.font("pixel-latin.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		pageFooter.scrollFactor.set();
+		pageFooter.visible = false;
+		add(pageFooter);
+
 		addTouchPad('NONE', 'B');
+		if(ClientPrefs.data.webPortalUrlBar)
+		{
+			loadHtmlPage();
+		}
 		refreshView(true);
 		fetchAll();
 	}
@@ -360,6 +422,349 @@ class MioWebSubState extends MusicBeatSubstate
 
 		boardReady = true;
 		boardPending = false;
+	}
+
+	// ------------------------------------------------------------------
+	// OYUN ICI GERCEK WEB SAYFASI
+	// Sunucudaki index.html indirilir, HTML'i sadelestirilip satirlara
+	// bolunur ve kartlar halinde cizilir. Boylece MW butonu tarayiciya
+	// atmadan gercek sayfa icerigini gosterir.
+	// ------------------------------------------------------------------
+	function loadHtmlPage():Void
+	{
+		htmlLoading = true;
+		htmlLoaded = false;
+		htmlRendered = false;
+		htmlUrl = serverUrl() + '/';
+
+		htmlPages = [Language.getPhrase('mio_web_html_loading', 'Mio Web sayfasi indiriliyor...')];
+		htmlTitles = [''];
+		htmlPage = 0;
+
+		// Hemen "indiriliyor" gorunumu ciz
+		renderHtmlPages();
+
+		#if sys
+		sys.thread.Thread.create(function() { doFetchHtml(); });
+		#else
+		doFetchHtml();
+		#end
+	}
+
+	function doFetchHtml():Void
+	{
+		var body:String = null;
+		var err:String = null;
+		try
+		{
+			var http:Http = new Http(htmlUrl);
+			http.cnxTimeout = 60;
+			http.onData = function(d:String) body = d;
+			http.onError = function(e:String) err = e;
+			http.request(false);
+		}
+		catch(e:Dynamic) { err = Std.string(e); }
+
+		htmlPage = 0;
+		if(body != null)
+		{
+			buildHtmlPages(body);
+			htmlLoaded = true;
+		}
+		else
+		{
+			buildFallbackPages();
+			htmlLoaded = true;
+		}
+		htmlRendered = false; // update() yeni icerigi cizsin
+		htmlLoading = false;
+	}
+
+	/** HTML -> sade metin sayfalari (CSS/JS temizlenir, sadece gorunen metin kalir). */
+	function buildHtmlPages(html:String):Void
+	{
+		var out:String = (html == null) ? '' : html;
+
+		// 1) style / script / yorum bloklarini tamamen sil
+		out = stripBlocks(out, 'style');
+		out = stripBlocks(out, 'script');
+		out = stripBlocks(out, 'head');
+		out = stripComments(out);
+		out = ~/<meta[^>]*>/gi.replace(out, '');
+		out = ~/<link[^>]*>/gi.replace(out, '');
+
+		// 2) blok etiketlerini satir sonuna cevir
+		out = ~/<\/(div|p|section|article|header|footer|li|tr|h1|h2|h3|h4|table|ul|form|button|label|span)>/gi.replace(out, '\n');
+		out = ~/<br[ ]*[\/]?>/gi.replace(out, '\n');
+
+		// 3) kalan tum etiketleri sil
+		out = ~/<[^>]+>/g.replace(out, ' ');
+
+		// 4) HTML entity'leri
+		out = StringTools.replace(out, '&nbsp;', ' ');
+		out = StringTools.replace(out, '&amp;', '&');
+		out = StringTools.replace(out, '&lt;', '<');
+		out = StringTools.replace(out, '&gt;', '>');
+		out = StringTools.replace(out, '&quot;', '"');
+
+		// 5) satirlari temizle
+		var rawLines:Array<String> = out.split('\n');
+		var clean:Array<String> = [];
+		for (l in rawLines)
+		{
+			if(l == null) continue;
+			var t:String = StringTools.replace(l, '\t', ' ');
+			t = trimText(t);
+			while(t.indexOf('  ') > -1) t = StringTools.replace(t, '  ', ' ');
+			t = trimText(t);
+			if(t.length == 0) continue;
+			if(t.length > 150) continue; // CSS/JS artigi
+
+			// stil/JS artigi satirlari
+			if(t.indexOf('{') > -1 || t.indexOf('}') > -1) continue;
+			if(t.indexOf('function(') > -1 || t.indexOf('document.') > -1) continue;
+			if(t.indexOf('var(--') > -1 || t.indexOf('px') > -1 && t.indexOf(':') > -1 && t.indexOf(';') > -1) continue;
+			if(t.startsWith('//') || t.startsWith('/*')) continue;
+
+			t = sanitizeText(t);
+			if(t.length == 0) continue;
+			clean.push(t);
+		}
+
+		if(clean.length > 60) clean = clean.slice(0, 60);
+
+		htmlPages = [];
+		htmlTitles = [];
+
+		if(clean.length < 3)
+		{
+			buildFallbackPages();
+			return;
+		}
+
+		var perPage:Int = 12;
+		var total:Int = clean.length;
+		var pageCount:Int = Std.int(Math.ceil(total / perPage));
+		if(pageCount < 1) pageCount = 1;
+		if(pageCount > 5) pageCount = 5;
+
+		var chunk:Int = Std.int(Math.ceil(total / pageCount));
+		for (p in 0...pageCount)
+		{
+			var startIdx:Int = p * chunk;
+			var endIdx:Int = startIdx + chunk;
+			if(endIdx > total) endIdx = total;
+			if(startIdx >= total) break;
+
+			var pageLines:Array<String> = [];
+			for (i in startIdx...endIdx) pageLines.push(clean[i]);
+
+			htmlPages.push(pageLines.join('\n'));
+			htmlTitles.push(Language.getPhrase('mio_web_page_n', 'SAYFA {1}/{2}', [p + 1, pageCount]));
+		}
+
+		// Web gorunumu acikken sayfa karti gercekten cizilsin
+		if(htmlModeActive()) renderHtmlPages();
+	}
+
+	/** HTML okunamazsa oyun ici ozet metinleri gosterilir (bos ekran olmasin). */
+	function buildFallbackPages():Void
+	{
+		htmlPages = [];
+		htmlTitles = [];
+
+		var fb:Array<String> = [];
+		var uname:String = backend.UserSession.username;
+		var loggedIn:Bool = backend.UserSession.isLoggedIn && uname != null && uname.length > 0;
+
+		fb.push(Language.getPhrase('mio_web_profile_title', 'HESABIM'));
+		if(loggedIn)
+		{
+			fb.push(Language.getPhrase('mio_web_user_line', 'Kullanici: {1}', [uname]));
+			fb.push(Language.getPhrase('mio_web_points_line', 'Puan: {1}', [backend.UserSession.points]));
+		}
+		else
+		{
+			fb.push(Language.getPhrase('mio_web_no_account', 'Henuz bir hesaba giris yapmadin.'));
+			fb.push(Language.getPhrase('mio_web_no_account2', 'Ana menude sag ustteki hesap yazisina bas -> GIRIS YAP.'));
+		}
+
+		fb.push('');
+		fb.push(Language.getPhrase('mio_web_board_title', 'LIDERLIK TABLOSU'));
+		if(board != null && board.length > 0)
+		{
+			var max:Int = board.length < 8 ? board.length : 8;
+			for (i in 0...max)
+			{
+				var row:Dynamic = board[i];
+				var nm:String = (row != null && row.username != null) ? Std.string(row.username) : '?';
+				var pts:String = (row != null && row.points != null) ? Std.string(row.points) : '0';
+				fb.push('   ' + (i + 1) + '. ' + nm + ' - ' + pts);
+			}
+		}
+		else
+		{
+			fb.push('   ' + Language.getPhrase('mio_web_board_empty', 'Tabloda henuz kimse yok.'));
+		}
+
+		fb.push('');
+		fb.push(Language.getPhrase('mio_web_html_offline', 'Web sayfasi su an alinamadi; ozet gosteriliyor.'));
+
+		htmlPages.push(fb.join('\n'));
+		htmlTitles.push(Language.getPhrase('mio_web_page_n', 'SAYFA {1}/{2}', [1, 1]));
+
+		// Web gorunumu acikken sayfa karti gercekten cizilsin
+		if(htmlModeActive()) renderHtmlPages();
+	}
+
+	/** Yazitipinde olmayan karakterleri (emoji vb.) atar; Turkce harfler korunur. */
+	static function sanitizeText(v:String):String
+	{
+		if(v == null) return '';
+		var buf:StringBuf = new StringBuf();
+		for (i in 0...v.length)
+		{
+			var c:Int = v.charCodeAt(i);
+			var keep:Bool = (c < 0x2000);
+			if(!keep)
+			{
+				// tipografik isaretler
+				if(c == 0x2013 || c == 0x2014 || c == 0x2026) keep = true;
+				else if(c == 0x2018 || c == 0x2019 || c == 0x201C || c == 0x201D) keep = true;
+			}
+			if(keep) buf.add(String.fromCharCode(c));
+		}
+		return buf.toString();
+	}
+
+	/** Bas/son bosluklari temizler. */
+	static function trimText(v:String):String
+	{
+		if(v == null) return '';
+		var a:Int = 0;
+		var b:Int = v.length;
+		while(a < b && v.charCodeAt(a) <= 32) a++;
+		while(b > a && v.charCodeAt(b - 1) <= 32) b--;
+		return v.substring(a, b);
+	}
+
+	/** <tag ...> ... </tag> bloklarini (icleriyle birlikte) siler. */
+	static function stripBlocks(src:String, tag:String):String
+	{
+		var out:String = src;
+		var lower:String = out.toLowerCase();
+		var openTag:String = '<' + tag;
+		var closeTag:String = '</' + tag;
+
+		var safety:Int = 0;
+		while(safety++ < 40)
+		{
+			lower = out.toLowerCase();
+			var a:Int = lower.indexOf(openTag);
+			if(a < 0) break;
+
+			var b:Int = lower.indexOf(closeTag);
+			if(b < 0 || b < a)
+			{
+				out = out.substring(0, a) + out.substring(out.indexOf('>', a) + 1);
+				continue;
+			}
+			var endB:Int = out.indexOf('>', b);
+			if(endB < 0) endB = out.length - 1;
+			out = out.substring(0, a) + out.substring(endB + 1);
+		}
+		return out;
+	}
+
+	/** HTML yorumlarini siler. */
+	static function stripComments(src:String):String
+	{
+		var out:String = src;
+		var safety:Int = 0;
+		while(safety++ < 40)
+		{
+			var a:Int = out.indexOf('<!--');
+			if(a < 0) break;
+			var b:Int = out.indexOf('-->', a);
+			if(b < 0) { out = out.substring(0, a); break; }
+			out = out.substring(0, a) + out.substring(b + 3);
+		}
+		return out;
+	}
+
+	/** Web sayfasi gorunumu acik mi? */
+	function htmlModeActive():Bool
+	{
+		return ClientPrefs.data.webPortalUrlBar && (htmlLoaded || htmlLoading);
+	}
+
+	/** Web sayfasini cizer (kartlar halinde). */
+	function renderHtmlPages():Void
+	{
+		var active:Bool = htmlModeActive();
+
+		if(urlBarBg != null) urlBarBg.visible = active;
+		if(urlBarText != null)
+		{
+			urlBarText.visible = active;
+			if(active)
+			{
+				var status:String = htmlLoading ? '  (yukleniyor...)' : '';
+				urlBarText.text = htmlUrl + status;
+			}
+		}
+
+		// Sekmeler ve icerik slotlari web modunda gizlenir
+		for (t in tabBgs) t.visible = !active;
+		for (t in tabTexts) t.visible = !active;
+		for (slot in slots) if(active) slot.visible = false;
+		if(panelBg != null) panelBg.visible = !active;
+		if(statusText != null) statusText.visible = !active;
+		if(claimBtnBg != null && active) claimBtnBg.visible = false;
+		if(claimBtnText != null && active) claimBtnText.visible = false;
+
+		var has:Bool = active && (htmlPages.length > 0);
+		if(pageBgs.length > 0) pageBgs[0].visible = has;
+		if(pageTexts.length > 0) pageTexts[0].visible = has;
+		if(pageFooter != null) pageFooter.visible = has;
+
+		if(has)
+		{
+			if(htmlLoading)
+			{
+				pageTexts[0].text = Language.getPhrase('mio_web_html_loading', 'Mio Web sayfasi indiriliyor...');
+				if(pageFooter != null) pageFooter.text = htmlUrl;
+			}
+			else
+			{
+				if(htmlPage < 0) htmlPage = 0;
+				if(htmlPage >= htmlPages.length) htmlPage = htmlPages.length - 1;
+				pageTexts[0].text = htmlPages[htmlPage];
+				if(pageFooter != null)
+				{
+					var title:String = (htmlPage < htmlTitles.length) ? htmlTitles[htmlPage] : '';
+					pageFooter.text = title + Language.getPhrase('mio_web_html_hint', '   |   DOKUN / SOL-SAG: SONRAKI SAYFA   |   SIFIRLA: YENILE');
+				}
+			}
+		}
+	}
+
+	/** Web gorunumunde sayfa degistir / yenile. */
+	function htmlScrollPage(dir:Int):Void
+	{
+		if(dir == 0)
+		{
+			loadHtmlPage();
+			return;
+		}
+		if(htmlPages.length == 0) return;
+		var prev:Int = htmlPage;
+		htmlPage = FlxMath.wrap(htmlPage + dir, 0, htmlPages.length - 1);
+		if(prev != htmlPage) FlxG.sound.play(Paths.sound('scrollMenu'));
+
+		// Ekrani yeniden kurmaya gerek yok: karti dogrudan tazele
+		htmlRendered = true;
+		renderHtmlPages();
 	}
 
 	// ------------------------------------------------------------------
@@ -613,6 +1018,9 @@ class MioWebSubState extends MusicBeatSubstate
 
 		lastWindowStart = -1;
 		fillWindow();
+
+		// Web gorunumu acikken slotlar degil sayfa karti gorunsun
+		if(htmlModeActive()) renderHtmlPages();
 	}
 
 	function fillWindow():Void
@@ -793,8 +1201,15 @@ class MioWebSubState extends MusicBeatSubstate
 
 	function closeWeb():Void
 	{
+		online = false;
 		FlxG.sound.play(Paths.sound('cancelMenu'));
 		close();
+	}
+
+	override function close():Void
+	{
+		online = false;
+		super.close();
 	}
 
 	function isTouched(obj:FlxObject):Bool
@@ -805,12 +1220,6 @@ class MioWebSubState extends MusicBeatSubstate
 			if(touch != null && touch.justPressed && touch.overlaps(obj)) return true;
 		return false;
 	}
-
-	var dragActive:Bool = false;
-	var dragStartY:Float = 0;
-	var dragStartScroll:Float = 0;
-	var inputLock:Float = 0.3;
-	var dataApplied:Bool = false;
 
 	override function update(elapsed:Float)
 	{
@@ -836,13 +1245,28 @@ class MioWebSubState extends MusicBeatSubstate
 			else
 				statusText.text = '';
 		}
+		if(htmlModeActive()) statusText.visible = false;
 
 		// Kucuk bir gecikme: MW butonuna basilan dokunus bu ekrani hemen kapatmasin
 		if(inputLock > 0)
-		{
 			inputLock -= elapsed;
-			return;
+
+		// Thread'lerden veri geldikce ciz (gecikme olsa bile)
+		if(htmlLoaded && !htmlRendered)
+		{
+			htmlRendered = true;
+			renderHtmlPages();
 		}
+		if(htmlLoading && pageTexts.length > 0 && pageTexts[0] != null && pageTexts[0].visible)
+		{
+			// indirme surerken alt yaziyi guncel tut
+			if(pageFooter != null && !htmlLoaded) pageFooter.text = htmlUrl + '   (indiriliyor...)';
+		}
+
+		if(inputLock > 0)
+			return;
+
+		var webMode:Bool = htmlModeActive();
 
 		// Butonlar
 		if(isTouched(closeBtnBg) || isTouched(closeBtnText))
@@ -869,6 +1293,28 @@ class MioWebSubState extends MusicBeatSubstate
 		if(claimBtnBg.visible && (isTouched(claimBtnBg) || isTouched(claimBtnText)))
 		{
 			claimDaily();
+			return;
+		}
+
+		// Gercek web sayfasi modu: sayfa kartlarina dokununca ilerle
+		if(webMode)
+		{
+			for (i in 0...pageBgs.length)
+			{
+				if(isTouched(pageBgs[i]) || isTouched(pageTexts[i]))
+				{
+					htmlScrollPage(1);
+					return;
+				}
+			}
+
+			if(controls.UI_LEFT_P || controls.UI_RIGHT_P) htmlScrollPage(1);
+			if(controls.RESET) htmlScrollPage(0);
+			if(controls.BACK || (touchPad != null && touchPad.buttonB != null && touchPad.buttonB.justPressed))
+			{
+				closeWeb();
+				return;
+			}
 			return;
 		}
 

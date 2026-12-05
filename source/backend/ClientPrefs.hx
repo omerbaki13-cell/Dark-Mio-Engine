@@ -38,6 +38,8 @@ import states.TitleState;
 	// Ana ekran (Main Menu) gorunumu: 'Orijinal' = klasik Psych/Mio menusu,
 	// 'Mio Menu' = klasik 3 sutunlu tema (Visuals ayarlarindan degistirilir)
 	public var mainMenuStyle:String = 'Orijinal';
+	// Oyun ici web portalinda sekme adres cubugu gorunsun mu
+	public var webPortalUrlBar:Bool = true;
 	public var camZooms:Bool = true;
 	public var hideHud:Bool = false;
 	public var noteOffset:Int = 0;
