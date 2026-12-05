@@ -146,6 +146,8 @@ jobs:
               "Mio Build: ",
               "Ana Ekran Tasarımı",
               "Orijinal: klasik Mio menüsü",  # Ana Ekran Tasarımı açıklaması
+              "KAYDIR: SURUKLE",             # yeni HTML goruntuleyici alt yazisi
+              "DEGISTIR",                    # ana menudeki tasarim butonu
           ]
 
           blob = bytearray()

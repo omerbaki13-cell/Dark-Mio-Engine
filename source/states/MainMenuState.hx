@@ -178,18 +178,18 @@ return false;
 
 		var psychVer:FlxText = new FlxText(12, FlxG.height - 44, 0, "Psych Engine v" + psychEngineVersion, 12);
 		psychVer.scrollFactor.set();
-		psychVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		psychVer.setFormat(Paths.font("vcr-tr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(psychVer);
 		var fnfVer:FlxText = new FlxText(12, FlxG.height - 24, 0, "Friday Night Funkin' v" + Application.current.meta.get('version'), 12);
 		fnfVer.scrollFactor.set();
-		fnfVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		fnfVer.setFormat(Paths.font("vcr-tr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(fnfVer);
 
 		// Derleme damgasi: hangi APK'nin kurulu oldugu buradan gorunur
 		var buildStamp:FlxText = new FlxText(12, FlxG.height - 64, 0,
 			"Mio Build: " + Std.string(Application.current.meta.get('version')), 12);
 		buildStamp.scrollFactor.set();
-		buildStamp.setFormat(Paths.font("vcr.ttf"), 14, 0xFFFFD34D, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		buildStamp.setFormat(Paths.font("vcr-tr.ttf"), 14, 0xFFFFD34D, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(buildStamp);
 
 		#if ACHIEVEMENTS_ALLOWED
@@ -214,7 +214,7 @@ return false;
 		FlxG.camera.follow(camFollow, null, 0.15);
 
 		loginIndicator = new FlxText(0, 15, 500, '', 20);
-loginIndicator.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+loginIndicator.setFormat(Paths.font("vcr-tr.ttf"), 20, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 loginIndicator.scrollFactor.set();
 loginIndicator.x = FlxG.width - loginIndicator.width - 15;
 updateLoginIndicatorText();
@@ -222,7 +222,7 @@ add(loginIndicator);
 
 // Maç Kayıtları butonu (sol üst)
 recordsBtn = new FlxText(15, 15, 0, Language.getPhrase('match_records_button', 'MAC KAYITLARI [TAB]'), 20);
-recordsBtn.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+recordsBtn.setFormat(Paths.font("vcr-tr.ttf"), 20, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 recordsBtn.scrollFactor.set();
 add(recordsBtn);
 
@@ -236,32 +236,32 @@ mwBtnBg.scrollFactor.set();
 add(mwBtnBg);
 
 mwBtnText = new FlxText(122, 240, 118, 'MW', 44);
-mwBtnText.setFormat(Paths.font("vcr.ttf"), 44, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+mwBtnText.setFormat(Paths.font("vcr-tr.ttf"), 44, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 mwBtnText.borderSize = 2.5;
 mwBtnText.scrollFactor.set();
 add(mwBtnText);
 
 mwBtnSubText = new FlxText(122, 292, 118, 'WEB', 15);
-mwBtnSubText.setFormat(Paths.font("vcr.ttf"), 15, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+mwBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 mwBtnSubText.scrollFactor.set();
 add(mwBtnSubText);
 
 // ---- ANA EKRAN TASARIMI: dogrudan ana menuden degistirilebilir ----
-styleBtnBorder = new FlxSprite(118, 344).makeGraphic(126, 64, 0xFF9B6DFF);
+styleBtnBorder = new FlxSprite(118, 344).makeGraphic(126, 66, 0xFF9B6DFF);
 styleBtnBorder.scrollFactor.set();
 add(styleBtnBorder);
 
-styleBtnBg = new FlxSprite(122, 348).makeGraphic(118, 56, 0xFF1E142D);
+styleBtnBg = new FlxSprite(122, 348).makeGraphic(118, 58, 0xFF1E142D);
 styleBtnBg.scrollFactor.set();
 add(styleBtnBg);
 
-styleBtnText = new FlxText(122, 352, 118, '', 15);
-styleBtnText.setFormat(Paths.font("pixel-latin.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnText = new FlxText(122, 352, 118, '', 13);
+styleBtnText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 styleBtnText.scrollFactor.set();
 add(styleBtnText);
 
-styleBtnSubText = new FlxText(122, 377, 118, '', 13);
-styleBtnSubText.setFormat(Paths.font("pixel-latin.ttf"), 13, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnSubText = new FlxText(122, 386, 118, '', 11);
+styleBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 13, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 styleBtnSubText.scrollFactor.set();
 add(styleBtnSubText);
 
@@ -341,19 +341,19 @@ addTouchPad('NONE', 'E');
 		insert(layer++, botStrip);
 
 		// "MW" butonu: sol sutunun en altina
-		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, FlxG.height - 200);
-		if(mwBtnBg != null) mwBtnBg.setPosition(32, FlxG.height - 196);
-		if(mwBtnText != null) mwBtnText.setPosition(32, FlxG.height - 192);
+		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, FlxG.height - 196);
+		if(mwBtnBg != null) mwBtnBg.setPosition(32, FlxG.height - 192);
+		if(mwBtnText != null) mwBtnText.setPosition(32, FlxG.height - 189);
 
-		// ANA EKRAN TASARIMI butonu: hemen ustunde (MW ile cakismaz)
-		if(styleBtnBorder != null) { styleBtnBorder.setPosition(28, FlxG.height - 302); styleBtnBorder.visible = true; }
-		if(styleBtnBg != null) { styleBtnBg.setPosition(32, FlxG.height - 298); styleBtnBg.visible = true; }
-		if(styleBtnText != null) { styleBtnText.setPosition(32, FlxG.height - 292); styleBtnText.visible = true; }
-		if(styleBtnSubText != null) { styleBtnSubText.setPosition(32, FlxG.height - 268); styleBtnSubText.visible = true; }
+		// ANA EKRAN TASARIMI butonu: MW'nin hemen ustunde
+		if(styleBtnBorder != null) { styleBtnBorder.setPosition(28, FlxG.height - 268); styleBtnBorder.visible = true; }
+		if(styleBtnBg != null) { styleBtnBg.setPosition(32, FlxG.height - 264); styleBtnBg.visible = true; }
+		if(styleBtnText != null) { styleBtnText.setPosition(32, FlxG.height - 260); styleBtnText.visible = true; }
+		if(styleBtnSubText != null) { styleBtnSubText.setPosition(32, FlxG.height - 230); styleBtnSubText.visible = true; }
 
 		// Sol sutun basligi
 		var leftTitle:FlxText = new FlxText(28, 74, Std.int(shadeWidth - 40), 'MIO ENGINE', 18);
-		leftTitle.setFormat(Paths.font("pixel-latin.ttf"), 18, 0xFFFFD34D, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		leftTitle.setFormat(Paths.font("vcr-tr.ttf"), 18, 0xFFFFD34D, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		leftTitle.scrollFactor.set();
 		add(leftTitle);
 
@@ -388,12 +388,13 @@ addTouchPad('NONE', 'E');
 		mioDescList.insert(mioDescList.length - 2, Language.getPhrase('mio_menu_desc_achievements', 'Basarimlar,\nKazandiginiz\nBasarimlari Burada\nGorebilirsiniz.'));
 		#end
 
-		var startY:Float = 130;
-		var stepY:Float = 58;
+		var startY:Float = 140;
+		var stepY:Float = 52;
 		for (i in 0...labels.length)
 		{
-			var txt:FlxText = new FlxText(28, startY + stepY * i, Std.int(shadeWidth - 40), labels[i], 30);
-			txt.setFormat(Paths.font("pixel-latin.ttf"), 30, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			var txt:FlxText = new FlxText(30, startY + stepY * i, Std.int(shadeWidth - 46), labels[i], 24);
+			// VCR zaten kalin bir piksel yazitipi: outline harfleri boguyor
+			txt.setFormat(Paths.font("vcr-tr.ttf"), 24, 0xFFEDE6FF, LEFT);
 			txt.scrollFactor.set();
 			add(txt);
 			mioItems.push(txt);
@@ -402,24 +403,24 @@ addTouchPad('NONE', 'E');
 
 		// Sag sutun basligi + aciklamanin arkasina koyu kutu (okunurluk)
 		var rightTitle:FlxText = new FlxText(FlxG.width - shadeWidth + 18, 74, Std.int(shadeWidth - 36), Language.getPhrase('mio_menu_right_title', 'BILGI'), 16);
-		rightTitle.setFormat(Paths.font("pixel-latin.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		rightTitle.setFormat(Paths.font("vcr-tr.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		rightTitle.scrollFactor.set();
 		add(rightTitle);
 
-		mioDescBox = new FlxSprite(FlxG.width - shadeWidth + 10, 0).makeGraphic(Std.int(shadeWidth - 20), 190, 0xFF120C1C);
-		mioDescBox.alpha = 0.72;
+		mioDescBox = new FlxSprite(FlxG.width - shadeWidth + 10, 0).makeGraphic(Std.int(shadeWidth - 20), 230, 0xFF0B0712);
+		mioDescBox.alpha = 0.85;
 		mioDescBox.scrollFactor.set();
 		add(mioDescBox);
 
 		// Sag sutun: secili ogenin aciklamasi
 		mioDescText = new FlxText(FlxG.width - shadeWidth + 18, 0, Std.int(shadeWidth - 36), '', 22);
-		mioDescText.setFormat(Paths.font("pixel-latin.ttf"), 20, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		mioDescText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFF2ECFF, CENTER);
 		mioDescText.scrollFactor.set();
 		add(mioDescText);
 
 		// Alt bilgi: tema adi
 		mioLabel = new FlxText(0, FlxG.height - 34, FlxG.width, Language.getPhrase('mio_menu_theme', '(Klasik Tema)'), 16);
-		mioLabel.setFormat(Paths.font("pixel-latin.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		mioLabel.setFormat(Paths.font("vcr-tr.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		mioLabel.scrollFactor.set();
 		add(mioLabel);
 
@@ -443,21 +444,25 @@ addTouchPad('NONE', 'E');
 
 			var baseName:String = (i < mioBaseNames.length) ? mioBaseNames[i] : Std.string(item.text);
 
+			// her ogenin dikey merkezi sabit kalsin (secili oge buyuse de kaymasin)
+			var centerY:Float = item.y + item.height * 0.5;
+
 			if(i == mioSelected)
 			{
 				item.text = '| ' + baseName;
-				item.size = 34;
+				item.size = 30;
 				item.color = FlxColor.WHITE;
 				item.alpha = 1;
 			}
 			else
 			{
 				item.text = baseName;
-				item.size = 27;
+				item.size = 24;
 				item.color = 0xFFE6DDF5;
 				item.alpha = 0.85;
 			}
 			item.updateHitbox();
+			item.y = centerY - item.height * 0.5;
 		}
 
 		if(mioDescBox != null) add(mioDescBox);
@@ -466,14 +471,17 @@ addTouchPad('NONE', 'E');
 		if(mioDescText != null && mioDescList != null && mioSelected < mioDescList.length)
 		{
 			mioDescText.text = mioDescList[mioSelected];
-			mioDescText.setFormat(Paths.font("pixel-latin.ttf"), 22, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			mioDescText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFF2ECFF, CENTER);
+			mioDescText.updateHitbox();
 			mioDescText.screenCenter(Y);
-			mioDescText.y -= 30;
+			mioDescText.y -= 10;
 
 			if(mioDescBox != null)
 			{
-				mioDescBox.y = mioDescText.y - 24;
+				mioDescBox.y = mioDescText.y - 16;
 				mioDescBox.x = FlxG.width - (FlxG.width / 3) + 10;
+				mioDescBox.scale.set(1, (mioDescText.height + 32) / 230);
+				mioDescBox.updateHitbox();
 			}
 		}
 
@@ -544,10 +552,10 @@ addTouchPad('NONE', 'E');
 	{
 		if(styleBtnText == null) return;
 		var mioRuns:Bool = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
-		styleBtnText.text = Language.getPhrase('main_menu_style_btn', 'ANA EKRAN: {1}',
+		styleBtnText.text = Language.getPhrase('main_menu_style_btn', 'ANA EKRAN\n{1}',
 			[mioRuns ? 'MIO MENU' : 'ORIJINAL']);
 		if(styleBtnSubText != null)
-			styleBtnSubText.text = Language.getPhrase('main_menu_style_btn_sub', 'TASARIMI DEGISTIR');
+			styleBtnSubText.text = Language.getPhrase('main_menu_style_btn_sub', 'DEGISTIR');
 	}
 
 	/** Ayarlari diske yazar (tasarim secimi kalici olsun). */

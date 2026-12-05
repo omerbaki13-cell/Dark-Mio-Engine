@@ -74,6 +74,7 @@ class MioWebSubState extends MusicBeatSubstate
 	var tab:Int = 0;
 
 	// Etkilesim / durum alanlari (Haxe'de kullanilan her alan sinif basinda tanimli olmali)
+	var mioDragY:Float = -1;
 	var dragActive:Bool = false;
 	var dragStartY:Float = 0;
 	var dragStartScroll:Float = 0;
@@ -110,15 +111,15 @@ class MioWebSubState extends MusicBeatSubstate
 	var htmlLoaded:Bool = false;
 	var htmlRendered:Bool = false;
 	var htmlLoading:Bool = false;
-	var htmlPage:Int = 0;            // 0 = ana sayfa, sonrasi ayri sayfalar
-	var htmlPages:Array<String> = []; // sayfa metinleri (satirlara bolunmus)
-	var htmlTitles:Array<String> = [];
+	var htmlScroll:Float = 0;         // sayfa kaydirmasi
+	var docContentH:Float = 0;        // render edilen icerigin toplam yuksekligi
+	var scrollTrack:FlxSprite;
+	var scrollThumb:FlxSprite;
+	var docPanel:FlxSprite;
+	var docStatus:FlxText;
 	var htmlUrl:String = '';
 	var urlBarBg:FlxSprite;
 	var urlBarText:FlxText;
-	var pageBgs:Array<FlxSprite> = [];
-	var pageTexts:Array<FlxText> = [];
-	var pageFooter:FlxText;
 
 	// In-game web portalini gosterecegimiz adres
 	public function new()
@@ -144,17 +145,17 @@ class MioWebSubState extends MusicBeatSubstate
 		logoBg.scrollFactor.set();
 		add(logoBg);
 		var logoText:FlxText = new FlxText(34, 40, 60, 'MW', 22);
-		logoText.setFormat(Paths.font("vcr.ttf"), 22, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		logoText.setFormat(Paths.font("vcr-tr.ttf"), 22, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		logoText.scrollFactor.set();
 		add(logoText);
 
 		titleText = new FlxText(110, 24, 700, 'MIO WEB', 30);
-		titleText.setFormat(Paths.font("pixel-latin.ttf"), 30, 0xFFFFFFFF, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		titleText.setFormat(Paths.font("vcr-tr.ttf"), 30, 0xFFFFFFFF, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		titleText.scrollFactor.set();
 		add(titleText);
 
 		subtitleText = new FlxText(112, 62, 760, Language.getPhrase('mio_web_subtitle', 'Hesabim, liderlik tablosu, gunluk odul ve gorevler'), 16);
-		subtitleText.setFormat(Paths.font("pixel-latin.ttf"), 16, 0xFFA99CC4, LEFT);
+		subtitleText.setFormat(Paths.font("vcr-tr.ttf"), 16, 0xFFA99CC4, LEFT);
 		subtitleText.scrollFactor.set();
 		add(subtitleText);
 
@@ -163,7 +164,7 @@ class MioWebSubState extends MusicBeatSubstate
 		refreshBtnBg.scrollFactor.set();
 		add(refreshBtnBg);
 		refreshBtnText = new FlxText(FlxG.width - 500, 46, 140, Language.getPhrase('mio_web_refresh', 'YENILE'), 18);
-		refreshBtnText.setFormat(Paths.font("pixel-latin.ttf"), 18, 0xFF9B6DFF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		refreshBtnText.setFormat(Paths.font("vcr-tr.ttf"), 18, 0xFF9B6DFF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		refreshBtnText.scrollFactor.set();
 		add(refreshBtnText);
 
@@ -171,7 +172,7 @@ class MioWebSubState extends MusicBeatSubstate
 		browserBtnBg.scrollFactor.set();
 		add(browserBtnBg);
 		browserBtnText = new FlxText(FlxG.width - 350, 46, 190, Language.getPhrase('mio_web_browser', 'TARAYICIDA AC'), 18);
-		browserBtnText.setFormat(Paths.font("pixel-latin.ttf"), 18, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		browserBtnText.setFormat(Paths.font("vcr-tr.ttf"), 18, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		browserBtnText.scrollFactor.set();
 		add(browserBtnText);
 
@@ -179,7 +180,7 @@ class MioWebSubState extends MusicBeatSubstate
 		closeBtnBg.scrollFactor.set();
 		add(closeBtnBg);
 		closeBtnText = new FlxText(FlxG.width - 148, 46, 114, 'KAPAT', 18);
-		closeBtnText.setFormat(Paths.font("pixel-latin.ttf"), 18, 0xFFFF8A8A, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		closeBtnText.setFormat(Paths.font("vcr-tr.ttf"), 18, 0xFFFF8A8A, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		closeBtnText.scrollFactor.set();
 		add(closeBtnText);
 
@@ -202,7 +203,7 @@ class MioWebSubState extends MusicBeatSubstate
 			tabBgs.push(tbg);
 
 			var ttxt:FlxText = new FlxText(tabX, 136, w, tabNames[i], 18);
-			ttxt.setFormat(Paths.font("pixel-latin.ttf"), 18, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			ttxt.setFormat(Paths.font("vcr-tr.ttf"), 18, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 			ttxt.scrollFactor.set();
 			add(ttxt);
 			tabTexts.push(ttxt);
@@ -229,14 +230,14 @@ class MioWebSubState extends MusicBeatSubstate
 		for (i in 0...slotCount)
 		{
 			var txt:FlxText = new FlxText(contentX, contentY + (i * LINE_H), contentW, '', 17);
-			txt.setFormat(Paths.font("pixel-latin.ttf"), 17, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			txt.setFormat(Paths.font("vcr-tr.ttf"), 17, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 			txt.scrollFactor.set();
 			add(txt);
 			slots.push(txt);
 		}
 
 		statusText = new FlxText(contentX, contentY + contentH + 8, contentW, '', 15);
-		statusText.setFormat(Paths.font("pixel-latin.ttf"), 15, 0xFFFFD34D, LEFT);
+		statusText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFFFD34D, LEFT);
 		statusText.scrollFactor.set();
 		add(statusText);
 
@@ -247,7 +248,7 @@ class MioWebSubState extends MusicBeatSubstate
 
 		hintText = new FlxText(34, FlxG.height - 40, FlxG.width - 68, Language.getPhrase('mio_web_hint',
 			'YUKARI/ASAGI: Kaydir   |   SOL/SAG: Sekme   |   GERI: Kapat   |   SIFIRLA: Yenile'), 15);
-		hintText.setFormat(Paths.font("pixel-latin.ttf"), 15, 0xFFA99CC4, LEFT);
+		hintText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFA99CC4, LEFT);
 		hintText.scrollFactor.set();
 		add(hintText);
 
@@ -257,7 +258,7 @@ class MioWebSubState extends MusicBeatSubstate
 		add(claimBtnBg);
 
 		claimBtnText = new FlxText(contentX, 0, 360, Language.getPhrase('mio_web_claim_btn', 'GUNLUK ODULU AL'), 17);
-		claimBtnText.setFormat(Paths.font("pixel-latin.ttf"), 17, 0xFFDFFFD0, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		claimBtnText.setFormat(Paths.font("vcr-tr.ttf"), 17, 0xFFDFFFD0, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		claimBtnText.scrollFactor.set();
 		claimBtnText.visible = false;
 		add(claimBtnText);
@@ -268,31 +269,23 @@ class MioWebSubState extends MusicBeatSubstate
 		add(urlBarBg);
 
 		urlBarText = new FlxText(46, 134, FlxG.width - 92, '', 15);
-		urlBarText.setFormat(Paths.font("vcr.ttf"), 15, 0xFFB9A6E8, LEFT);
+		urlBarText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFB9A6E8, LEFT);
 		urlBarText.scrollFactor.set();
 		add(urlBarText);
 
-		// Tek, tam boy sayfa karti (gercek web sayfasi gorunumu)
-		var pageCardH:Int = Std.int(FlxG.height - 176 - 76);
-		var card:FlxSprite = new FlxSprite(60, 176).makeGraphic(Std.int(FlxG.width - 120), pageCardH, 0xFF241A36);
-		card.scrollFactor.set();
-		card.visible = false;
-		add(card);
-		pageBgs.push(card);
+		// ---- gercek sayfa icerigi icin panel ----
+		docPanel = new FlxSprite(60, 172).makeGraphic(Std.int(FlxG.width - 120), Std.int(FlxG.height - 172 - 92), 0xFF1A1128);
+		docPanel.scrollFactor.set();
+		docPanel.visible = false;
+		add(docPanel);
 
-		var txt:FlxText = new FlxText(78, 190, Std.int(FlxG.width - 156), '', 17);
-		txt.setFormat(Paths.font("pixel-latin.ttf"), 17, 0xFFF2ECFF, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		txt.scrollFactor.set();
-		txt.visible = false;
-		add(txt);
-		pageTexts.push(txt);
+		docStatus = new FlxText(74, FlxG.height - 88, FlxG.width - 148, '', 15);
+		docStatus.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		docStatus.scrollFactor.set();
+		docStatus.visible = false;
+		add(docStatus);
 
-		// Sayfa gostergesi (orn. SAYFA 1/3) + dokunma ipucu
-		pageFooter = new FlxText(60, FlxG.height - 74, FlxG.width - 120, '', 15);
-		pageFooter.setFormat(Paths.font("pixel-latin.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		pageFooter.scrollFactor.set();
-		pageFooter.visible = false;
-		add(pageFooter);
+		ensureScrollBar();
 
 		addTouchPad('NONE', 'B');
 		if(ClientPrefs.data.webPortalUrlBar)
@@ -434,15 +427,8 @@ class MioWebSubState extends MusicBeatSubstate
 	{
 		htmlLoading = true;
 		htmlLoaded = false;
-		htmlRendered = false;
 		htmlUrl = serverUrl() + '/';
-
-		htmlPages = [Language.getPhrase('mio_web_html_loading', 'Mio Web sayfasi indiriliyor...')];
-		htmlTitles = [''];
-		htmlPage = 0;
-
-		// Hemen "indiriliyor" gorunumu ciz
-		renderHtmlPages();
+		htmlScroll = 0;
 
 		#if sys
 		sys.thread.Thread.create(function() { doFetchHtml(); });
@@ -454,219 +440,62 @@ class MioWebSubState extends MusicBeatSubstate
 	function doFetchHtml():Void
 	{
 		var body:String = null;
-		var err:String = null;
 		try
 		{
 			var http:Http = new Http(htmlUrl);
 			http.cnxTimeout = 60;
 			http.onData = function(d:String) body = d;
-			http.onError = function(e:String) err = e;
+			http.onError = function(e:String) {};
 			http.request(false);
 		}
-		catch(e:Dynamic) { err = Std.string(e); }
+		catch(e:Dynamic) {}
 
-		htmlPage = 0;
-		if(body != null)
+		if(body != null && body.length > 40)
 		{
-			buildHtmlPages(body);
-			htmlLoaded = true;
+			try { parseHtml(body); }
+			catch(e:Dynamic) { buildFallbackDoc(); }
 		}
 		else
 		{
-			buildFallbackPages();
-			htmlLoaded = true;
+			buildFallbackDoc();
 		}
-		htmlRendered = false; // update() yeni icerigi cizsin
+
+		htmlLoaded = true;
 		htmlLoading = false;
+		htmlRendered = false; // update() yeni icerigi cizsin
 	}
 
-	/** HTML -> sade metin sayfalari (CSS/JS temizlenir, sadece gorunen metin kalir). */
-	function buildHtmlPages(html:String):Void
-	{
-		var out:String = (html == null) ? '' : html;
+	// ==================================================================
+	// HTML RENDER (gercek sayfa: kartlar, basliklar, butonler, renkler)
+	// CSS/JS calistirilmaz; ama HTML'in yapisi ve metni birebir cizilir.
+	// Yazitipi VCR OSD Mono (Psych fontu) ve TEK ARALIKLI oldugu icin
+	// satir kirma ve punto hesaplari tam olarak yapilabiliyor.
+	// ==================================================================
 
-		// 1) style / script / yorum bloklarini tamamen sil
-		out = stripBlocks(out, 'style');
-		out = stripBlocks(out, 'script');
-		out = stripBlocks(out, 'head');
-		out = stripComments(out);
-		out = ~/<meta[^>]*>/gi.replace(out, '');
-		out = ~/<link[^>]*>/gi.replace(out, '');
+	/** VCR OSD Mono: 1200 birim / 2048 upem -> genislik = punto * 0.586 */
+	inline static var ADV:Float = 1200 / 2048;
 
-		// 2) blok etiketlerini satir sonuna cevir
-		out = ~/<\/(div|p|section|article|header|footer|li|tr|h1|h2|h3|h4|table|ul|form|button|label|span)>/gi.replace(out, '\n');
-		out = ~/<br[ ]*[\/]?>/gi.replace(out, '\n');
+	var doc:Array<Dynamic> = [];       // render edilecek ogeler
+	var htmlBody:String = '';          // ham html (yeniden render icin)
 
-		// 3) kalan tum etiketleri sil
-		out = ~/<[^>]+>/g.replace(out, ' ');
-
-		// 4) HTML entity'leri
-		out = StringTools.replace(out, '&nbsp;', ' ');
-		out = StringTools.replace(out, '&amp;', '&');
-		out = StringTools.replace(out, '&lt;', '<');
-		out = StringTools.replace(out, '&gt;', '>');
-		out = StringTools.replace(out, '&quot;', '"');
-
-		// 5) satirlari temizle
-		var rawLines:Array<String> = out.split('\n');
-		var clean:Array<String> = [];
-		for (l in rawLines)
-		{
-			if(l == null) continue;
-			var t:String = StringTools.replace(l, '\t', ' ');
-			t = trimText(t);
-			while(t.indexOf('  ') > -1) t = StringTools.replace(t, '  ', ' ');
-			t = trimText(t);
-			if(t.length == 0) continue;
-			if(t.length > 150) continue; // CSS/JS artigi
-
-			// stil/JS artigi satirlari
-			if(t.indexOf('{') > -1 || t.indexOf('}') > -1) continue;
-			if(t.indexOf('function(') > -1 || t.indexOf('document.') > -1) continue;
-			if(t.indexOf('var(--') > -1 || t.indexOf('px') > -1 && t.indexOf(':') > -1 && t.indexOf(';') > -1) continue;
-			if(t.startsWith('//') || t.startsWith('/*')) continue;
-
-			t = sanitizeText(t);
-			if(t.length == 0) continue;
-			clean.push(t);
-		}
-
-		if(clean.length > 60) clean = clean.slice(0, 60);
-
-		htmlPages = [];
-		htmlTitles = [];
-
-		if(clean.length < 3)
-		{
-			buildFallbackPages();
-			return;
-		}
-
-		var perPage:Int = 12;
-		var total:Int = clean.length;
-		var pageCount:Int = Std.int(Math.ceil(total / perPage));
-		if(pageCount < 1) pageCount = 1;
-		if(pageCount > 5) pageCount = 5;
-
-		var chunk:Int = Std.int(Math.ceil(total / pageCount));
-		for (p in 0...pageCount)
-		{
-			var startIdx:Int = p * chunk;
-			var endIdx:Int = startIdx + chunk;
-			if(endIdx > total) endIdx = total;
-			if(startIdx >= total) break;
-
-			var pageLines:Array<String> = [];
-			for (i in startIdx...endIdx) pageLines.push(clean[i]);
-
-			htmlPages.push(pageLines.join('\n'));
-			htmlTitles.push(Language.getPhrase('mio_web_page_n', 'SAYFA {1}/{2}', [p + 1, pageCount]));
-		}
-
-		// Web gorunumu acikken sayfa karti gercekten cizilsin
-		if(htmlModeActive()) renderHtmlPages();
-	}
-
-	/** HTML okunamazsa oyun ici ozet metinleri gosterilir (bos ekran olmasin). */
-	function buildFallbackPages():Void
-	{
-		htmlPages = [];
-		htmlTitles = [];
-
-		var fb:Array<String> = [];
-		var uname:String = backend.UserSession.username;
-		var loggedIn:Bool = backend.UserSession.isLoggedIn && uname != null && uname.length > 0;
-
-		fb.push(Language.getPhrase('mio_web_profile_title', 'HESABIM'));
-		if(loggedIn)
-		{
-			fb.push(Language.getPhrase('mio_web_user_line', 'Kullanici: {1}', [uname]));
-			fb.push(Language.getPhrase('mio_web_points_line', 'Puan: {1}', [backend.UserSession.points]));
-		}
-		else
-		{
-			fb.push(Language.getPhrase('mio_web_no_account', 'Henuz bir hesaba giris yapmadin.'));
-			fb.push(Language.getPhrase('mio_web_no_account2', 'Ana menude sag ustteki hesap yazisina bas -> GIRIS YAP.'));
-		}
-
-		fb.push('');
-		fb.push(Language.getPhrase('mio_web_board_title', 'LIDERLIK TABLOSU'));
-		if(board != null && board.length > 0)
-		{
-			var max:Int = board.length < 8 ? board.length : 8;
-			for (i in 0...max)
-			{
-				var row:Dynamic = board[i];
-				var nm:String = (row != null && row.username != null) ? Std.string(row.username) : '?';
-				var pts:String = (row != null && row.points != null) ? Std.string(row.points) : '0';
-				fb.push('   ' + (i + 1) + '. ' + nm + ' - ' + pts);
-			}
-		}
-		else
-		{
-			fb.push('   ' + Language.getPhrase('mio_web_board_empty', 'Tabloda henuz kimse yok.'));
-		}
-
-		fb.push('');
-		fb.push(Language.getPhrase('mio_web_html_offline', 'Web sayfasi su an alinamadi; ozet gosteriliyor.'));
-
-		htmlPages.push(fb.join('\n'));
-		htmlTitles.push(Language.getPhrase('mio_web_page_n', 'SAYFA {1}/{2}', [1, 1]));
-
-		// Web gorunumu acikken sayfa karti gercekten cizilsin
-		if(htmlModeActive()) renderHtmlPages();
-	}
-
-	/** Yazitipinde olmayan karakterleri (emoji vb.) atar; Turkce harfler korunur. */
-	static function sanitizeText(v:String):String
-	{
-		if(v == null) return '';
-		var buf:StringBuf = new StringBuf();
-		for (i in 0...v.length)
-		{
-			var c:Int = v.charCodeAt(i);
-			var keep:Bool = (c < 0x2000);
-			if(!keep)
-			{
-				// tipografik isaretler
-				if(c == 0x2013 || c == 0x2014 || c == 0x2026) keep = true;
-				else if(c == 0x2018 || c == 0x2019 || c == 0x201C || c == 0x201D) keep = true;
-			}
-			if(keep) buf.add(String.fromCharCode(c));
-		}
-		return buf.toString();
-	}
-
-	/** Bas/son bosluklari temizler. */
-	static function trimText(v:String):String
-	{
-		if(v == null) return '';
-		var a:Int = 0;
-		var b:Int = v.length;
-		while(a < b && v.charCodeAt(a) <= 32) a++;
-		while(b > a && v.charCodeAt(b - 1) <= 32) b--;
-		return v.substring(a, b);
-	}
-
-	/** <tag ...> ... </tag> bloklarini (icleriyle birlikte) siler. */
+	/** Bir HTML blogunu (style/script/head) tamamen siler. */
 	static function stripBlocks(src:String, tag:String):String
 	{
 		var out:String = src;
-		var lower:String = out.toLowerCase();
 		var openTag:String = '<' + tag;
 		var closeTag:String = '</' + tag;
-
-		var safety:Int = 0;
-		while(safety++ < 40)
+		var guard:Int = 0;
+		while(guard++ < 60)
 		{
-			lower = out.toLowerCase();
+			var lower:String = out.toLowerCase();
 			var a:Int = lower.indexOf(openTag);
 			if(a < 0) break;
-
 			var b:Int = lower.indexOf(closeTag);
 			if(b < 0 || b < a)
 			{
-				out = out.substring(0, a) + out.substring(out.indexOf('>', a) + 1);
+				var gt:Int = out.indexOf('>', a);
+				if(gt < 0) break;
+				out = out.substring(0, a) + out.substring(gt + 1);
 				continue;
 			}
 			var endB:Int = out.indexOf('>', b);
@@ -676,12 +505,11 @@ class MioWebSubState extends MusicBeatSubstate
 		return out;
 	}
 
-	/** HTML yorumlarini siler. */
 	static function stripComments(src:String):String
 	{
 		var out:String = src;
-		var safety:Int = 0;
-		while(safety++ < 40)
+		var guard:Int = 0;
+		while(guard++ < 60)
 		{
 			var a:Int = out.indexOf('<!--');
 			if(a < 0) break;
@@ -692,64 +520,476 @@ class MioWebSubState extends MusicBeatSubstate
 		return out;
 	}
 
+	/** HTML entity'lerini cozer (&#305; gibi sayisal olanlar dahil). */
+	static function decodeEntities(src:String):String
+	{
+		var out:String = src;
+		out = StringTools.replace(out, '&nbsp;', ' ');
+		out = StringTools.replace(out, '&amp;', '&');
+		out = StringTools.replace(out, '&lt;', '<');
+		out = StringTools.replace(out, '&gt;', '>');
+		out = StringTools.replace(out, '&quot;', '"');
+		out = StringTools.replace(out, '&#39;', "'");
+		out = StringTools.replace(out, '&apos;', "'");
+		out = StringTools.replace(out, '&hellip;', '...');
+		out = StringTools.replace(out, '&middot;', '.');
+		out = StringTools.replace(out, '&mdash;', '-');
+		out = StringTools.replace(out, '&ndash;', '-');
+		out = StringTools.replace(out, '&bull;', '*');
+		out = StringTools.replace(out, '&times;', 'x');
+
+		// sayisal entity: &#123; / &#x1F;
+		var guard:Int = 0;
+		while(guard++ < 500)
+		{
+			var a:Int = out.indexOf('&#');
+			if(a < 0) break;
+			var b:Int = out.indexOf(';', a);
+			if(b < 0 || b - a > 10) break;
+			var numPart:String = out.substring(a + 2, b);
+			var code:Int = -1;
+			try
+			{
+				code = (numPart.charAt(0) == 'x' || numPart.charAt(0) == 'X')
+					? Std.parseInt('0x' + numPart.substring(1))
+					: Std.parseInt(numPart);
+			}
+			catch(e:Dynamic) { code = -1; }
+
+			if(code == null || code <= 0)
+			{
+				out = out.substring(0, a) + out.substring(b + 1);
+				continue;
+			}
+			out = out.substring(0, a) + String.fromCharCode(code) + out.substring(b + 1);
+		}
+		return out;
+	}
+
+	/** VCR'de olmayan karakterleri (emoji vb.) ve CSS/JS artiklarini atar. */
+	static function cleanText(v:String):String
+	{
+		if(v == null) return '';
+		var buf:StringBuf = new StringBuf();
+		for (i in 0...v.length)
+		{
+			var c:Int = v.charCodeAt(i);
+			var keep:Bool = (c >= 32 && c < 127);
+			if(!keep)
+			{
+				// Turkce + bazi tipografik isaretler
+				if(c == 0x130 || c == 0x131 || c == 0x15E || c == 0x15F
+					|| c == 0x11E || c == 0x11F || c == 0xC7 || c == 0xE7
+					|| c == 0xD6 || c == 0xF6 || c == 0xDC || c == 0xFC) keep = true;
+			}
+			if(!keep)
+			{
+				// tipografik isaretler -> ASCII karsiligi (VCR'de karsiligi yok)
+				if(c == 0x2013 || c == 0x2014) buf.add('-');
+				else if(c == 0x2018 || c == 0x2019) buf.add("'");
+				else if(c == 0x201C || c == 0x201D) buf.add('"');
+				else if(c == 0x2026) buf.add('...');
+				else if(c == 0x00B7 || c == 0x2022) buf.add('-');
+				continue;
+			}
+			buf.add(String.fromCharCode(c));
+		}
+		var out:String = buf.toString();
+		while(out.indexOf('  ') > -1) out = StringTools.replace(out, '  ', ' ');
+		return trimText(out);
+	}
+
+	static function trimText(v:String):String
+	{
+		if(v == null) return '';
+		var a:Int = 0;
+		var b:Int = v.length;
+		while(a < b && v.charCodeAt(a) <= 32) a++;
+		while(b > a && v.charCodeAt(b - 1) <= 32) b--;
+		return v.substring(a, b);
+	}
+
+	// ---- HTML -> icerik modeli ----------------------------------------
+
+	/**
+	 * HTML'i basit bir blok listesine cevirir:
+	 *   {kind:'h1'|'h2'|'p'|'btn'|'label'|'badge'|'stat'|'gap', text:...}
+	 */
+	function parseHtml(html:String):Void
+	{
+		htmlBody = html;
+		doc = [];
+
+		var out:String = html;
+		out = stripBlocks(out, 'style');
+		out = stripBlocks(out, 'script');
+		out = stripBlocks(out, 'head');
+		out = stripComments(out);
+
+		// sadece <body> icerigi
+		var bStart:Int = out.toLowerCase().indexOf('<body');
+		if(bStart >= 0)
+		{
+			var gt:Int = out.indexOf('>', bStart);
+			if(gt >= 0) out = out.substring(gt + 1);
+		}
+		var bEnd:Int = out.toLowerCase().lastIndexOf('</body');
+		if(bEnd > 0) out = out.substring(0, bEnd);
+
+		// gizli ogeler (hidden) gorunmez -> tamamen at
+		var guard:Int = 0;
+		while(guard++ < 40)
+		{
+			var lower:String = out.toLowerCase();
+			var hAt:Int = lower.indexOf(' hidden');
+			if(hAt < 0) break;
+			var openStart:Int = lower.lastIndexOf('<', hAt);
+			if(openStart < 0) break;
+			var openEnd:Int = out.indexOf('>', hAt);
+			if(openEnd < 0) break;
+			var tagName:String = '';
+			var ti:Int = openStart + 1;
+			while(ti < out.length)
+			{
+				var ch:String = out.charAt(ti);
+				var cc:Int = out.charCodeAt(ti);
+				var letter:Bool = (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122);
+				if(!letter) break;
+				tagName += ch;
+				ti++;
+			}
+			if(tagName.length == 0)
+			{
+				out = out.substring(0, hAt) + out.substring(hAt + 7);
+				continue;
+			}
+			var closeTag:String = '</' + tagName;
+			var closeAt:Int = out.toLowerCase().indexOf(closeTag, openEnd);
+			if(closeAt < 0)
+			{
+				out = out.substring(0, openStart) + out.substring(openEnd + 1);
+				continue;
+			}
+			var closeEnd:Int = out.indexOf('>', closeAt);
+			if(closeEnd < 0) closeEnd = out.length - 1;
+			out = out.substring(0, openStart) + out.substring(closeEnd + 1);
+		}
+
+		// <br> -> satir sonu
+		out = ~/<br[ ]*[\/]?>/gi.replace(out, '\n');
+
+		// blok etiketlerini isaretle
+		var MARK:String = '\x01';
+		out = ~/<h1[^>]*>/gi.replace(out, MARK + 'h1' + MARK);
+		out = ~/<h2[^>]*>/gi.replace(out, MARK + 'h2' + MARK);
+		out = ~/<h3[^>]*>/gi.replace(out, MARK + 'h3' + MARK);
+		out = ~/<label[^>]*>/gi.replace(out, MARK + 'lb' + MARK);
+		out = ~/<button[^>]*>/gi.replace(out, MARK + 'bt' + MARK);
+		out = ~/<p[^>]*>/gi.replace(out, MARK + 'p' + MARK);
+		out = ~/<li[^>]*>/gi.replace(out, MARK + 'p' + MARK);
+		out = ~/<span[^>]*class="[^"]*badge[^"]*"[^>]*>/gi.replace(out, MARK + 'bd' + MARK);
+		out = ~/<section[^>]*>/gi.replace(out, MARK + 'gap' + MARK);
+		out = ~/<div[^>]*class="[^"]*(card|panel-card|daily-box|mini-stat)[^"]*"[^>]*>/gi.replace(out, MARK + 'gap' + MARK);
+		out = ~/<\/(h1|h2|h3|label|button|p|li|span|section|div|a|strong)>/gi.replace(out, MARK + 'end' + MARK);
+
+		// kalan etiketler: sadece sil (satir icinde)
+		out = ~/<[^>]+>/g.replace(out, '');
+
+		out = decodeEntities(out);
+
+		// isaretlere gore bloklara ayir
+		var parts:Array<String> = out.split(MARK);
+		var curKind:String = 'p';
+		var buf:String = '';
+		for (k in 0...parts.length)
+		{
+			var piece:String = parts[k];
+			if(k % 2 == 1)
+			{
+				// etiket adi
+				flushBlock(curKind, buf);
+				buf = '';
+				curKind = (piece == 'end' || piece == 'gap') ? 'p' : piece;
+				if(piece == 'gap') pushGap();
+				continue;
+			}
+			buf += piece;
+		}
+		flushBlock(curKind, buf);
+
+		// ust uste bosluklari tek bosluga indir
+		var cleanDoc:Array<Dynamic> = [];
+		var lastGap:Bool = true;
+		for (item in doc)
+		{
+			var isGap:Bool = (item.kind == 'gap');
+			if(isGap && lastGap) continue;
+			cleanDoc.push(item);
+			lastGap = isGap;
+		}
+		doc = cleanDoc;
+	}
+
+	function pushGap():Void
+	{
+		doc.push({kind: 'gap', text: ''});
+	}
+
+	function flushBlock(kind:String, raw:String):Void
+	{
+		var t:String = cleanText(raw);
+		if(t.length == 0) return;
+
+		// cok uzun metinleri (CSS/JS artigi) atla
+		if(t.length > 400) return;
+
+		// JS / CSS / etiket artigi satirlarini atla
+		if(t.indexOf('<') > -1 || t.indexOf('>') > -1) return;
+		if(t.indexOf('{') > -1 || t.indexOf('}') > -1) return;
+		if(t.indexOf('function(') > -1 || t.indexOf('document.') > -1) return;
+		if(t.indexOf('return ') == 0 || t.indexOf('var ') == 0 || t.indexOf('const ') == 0) return;
+
+		var k:String = kind;
+		if(k == 'bd') k = 'badge';
+		else if(k == 'bt') k = 'btn';
+		else if(k == 'lb') k = 'label';
+		else if(k == 'p' || k == 'end' || k == 'gap') k = 'p';
+
+		doc.push({kind: k, text: t});
+	}
+
+	/** Metni verilen genislige gore kelime bazli sarar (monospace -> kesin). */
+	static function wrapText(text:String, fontSize:Int, maxWidth:Float):Array<String>
+	{
+		var charW:Float = fontSize * ADV;
+		var maxChars:Int = Std.int(maxWidth / charW);
+		if(maxChars < 8) maxChars = 8;
+
+		var out:Array<String> = [];
+		var paragraphs:Array<String> = text.split('\n');
+		for (par in paragraphs)
+		{
+			var words:Array<String> = par.split(' ');
+			var line:String = '';
+			for (w in words)
+			{
+				if(w == null) continue;
+				var candidate:String = (line.length == 0) ? w : line + ' ' + w;
+				if(candidate.length <= maxChars)
+				{
+					line = candidate;
+				}
+				else
+				{
+					if(line.length > 0) out.push(line);
+					// tek kelime satirdan uzunsa sert bol
+					var rest:String = w;
+					while(rest.length > maxChars)
+					{
+						out.push(rest.substring(0, maxChars));
+						rest = rest.substring(maxChars);
+					}
+					line = rest;
+				}
+			}
+			out.push(line);
+		}
+		return out;
+	}
+
 	/** Web sayfasi gorunumu acik mi? */
 	function htmlModeActive():Bool
 	{
-		return ClientPrefs.data.webPortalUrlBar && (htmlLoaded || htmlLoading);
+		return ClientPrefs.data.webPortalUrlBar;
 	}
 
-	/** Web sayfasini cizer (kartlar halinde). */
-	function renderHtmlPages():Void
+	// ---- cizim --------------------------------------------------------
+
+	var docTexts:Array<FlxText> = [];
+	var docLines:Array<Int> = [];
+	var docBadges:Array<FlxSprite> = [];
+	var docUnderlines:Array<FlxSprite> = [];
+
+	function getDocText(idx:Int):FlxText
 	{
-		var active:Bool = htmlModeActive();
-
-		if(urlBarBg != null) urlBarBg.visible = active;
-		if(urlBarText != null)
+		while(docTexts.length <= idx)
 		{
-			urlBarText.visible = active;
-			if(active)
-			{
-				var status:String = htmlLoading ? '  (yukleniyor...)' : '';
-				urlBarText.text = htmlUrl + status;
-			}
+			var t:FlxText = new FlxText(0, 0, 0, '', 16);
+			t.scrollFactor.set();
+			t.visible = false;
+			add(t);
+			docTexts.push(t);
 		}
+		return docTexts[idx];
+	}
 
-		// Sekmeler ve icerik slotlari web modunda gizlenir
-		for (t in tabBgs) t.visible = !active;
-		for (t in tabTexts) t.visible = !active;
-		for (slot in slots) if(active) slot.visible = false;
-		if(panelBg != null) panelBg.visible = !active;
-		if(statusText != null) statusText.visible = !active;
-		if(claimBtnBg != null && active) claimBtnBg.visible = false;
-		if(claimBtnText != null && active) claimBtnText.visible = false;
+	/** Cizim alaninin sol ust kosesi (panel/URL cubugu altinda). */
+	function docX():Float return 74;
+	function docY():Float return 190;
+	function docW():Float return FlxG.width - 74 - 88;
+	function docH():Float return FlxG.height - 190 - 96;
 
-		var has:Bool = active && (htmlPages.length > 0);
-		if(pageBgs.length > 0) pageBgs[0].visible = has;
-		if(pageTexts.length > 0) pageTexts[0].visible = has;
-		if(pageFooter != null) pageFooter.visible = has;
+	/** HTML belgesini (doc) sayfaya cizer. scrollY: sayfa kaydirmasi. */
+	function renderDoc(scrollY:Float):Void
+	{
+		var x0:Float = docX();
+		var topY:Float = docY();
+		var bottomY:Float = topY + docH();
+		var width:Float = docW();
 
-		if(has)
+		var used:Int = 0;
+		var badgeSlot:Int = 0;
+		var underlineSlot:Int = 0;
+		var y:Float = topY - scrollY;
+
+		for (item in doc)
 		{
-			if(htmlLoading)
+			var kind:String = item.kind;
+			var text:String = item.text;
+
+			if(kind == 'gap')
 			{
-				pageTexts[0].text = Language.getPhrase('mio_web_html_loading', 'Mio Web sayfasi indiriliyor...');
-				if(pageFooter != null) pageFooter.text = htmlUrl;
+				y += 14;
+				continue;
 			}
-			else
+
+			var size:Int = 16;
+			var color:Int = 0xFFF2ECFF;
+			var indent:Float = 0;
+			var lineGap:Float = 3;
+			var bold:Bool = false;
+
+			switch(kind)
 			{
-				if(htmlPage < 0) htmlPage = 0;
-				if(htmlPage >= htmlPages.length) htmlPage = htmlPages.length - 1;
-				pageTexts[0].text = htmlPages[htmlPage];
-				if(pageFooter != null)
+				case 'h1':
+					size = 30; color = 0xFFFFD34D; bold = true; y += 6;
+				case 'h2':
+					size = 19; color = 0xFFFFD34D; bold = true; y += 8;
+				case 'h3':
+					size = 16; color = 0xFFFFD34D; bold = true;
+				case 'badge':
+					size = 13; color = 0xFF9B6DFF; indent = 8;
+				case 'label':
+					size = 13; color = 0xFFA99CC4;
+				case 'btn':
+					size = 15; color = 0xFFFFFFFF; indent = 12;
+				case 'p':
+					size = 16; color = 0xFFF2ECFF;
+				default:
+					size = 16; color = 0xFFF2ECFF;
+			}
+
+			var avail:Float = width - indent;
+			var wrapped:Array<String> = wrapText(text, size, avail);
+			var lineH:Float = size * 1.32;
+
+			for (li in 0...wrapped.length)
+			{
+				var ly:Float = y + li * lineH;
+				// ekran disindaysa bosa cizim yapma
+				if(ly > bottomY + lineH || ly < topY - lineH * 2) continue;
+
+				var ft:FlxText = getDocText(used);
+				used++;
+				ft.visible = true;
+				ft.x = x0 + indent;
+				ft.y = ly;
+				ft.fieldWidth = Std.int(avail);
+				ft.text = wrapped[li];
+				ft.setFormat(Paths.font("vcr-tr.ttf"), size, color, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+				ft.borderSize = 1.6;
+
+				// "badge" -> arkasina renkli kutu
+				if(kind == 'badge')
 				{
-					var title:String = (htmlPage < htmlTitles.length) ? htmlTitles[htmlPage] : '';
-					pageFooter.text = title + Language.getPhrase('mio_web_html_hint', '   |   DOKUN / SOL-SAG: SONRAKI SAYFA   |   SIFIRLA: YENILE');
+					var bgS:FlxSprite = getBadge(badgeSlot);
+					badgeSlot++;
+					bgS.visible = true;
+					bgS.setPosition(ft.x - 6, ft.y + 1);
+					bgS.scale.set((ft.width + 16) / 8, (ft.height + 4) / 8);
+					bgS.updateHitbox();
+				}
+				// buton -> altina ince cizgi
+				if(kind == 'btn')
+				{
+					var uS:FlxSprite = getUnderline(underlineSlot);
+					underlineSlot++;
+					uS.visible = true;
+					uS.setPosition(ft.x, ft.y + ft.height + 2);
+					uS.scale.set(avail / 8, 1);
+					uS.updateHitbox();
 				}
 			}
+
+			y += wrapped.length * lineH + lineGap;
+			if(kind == 'h1' || kind == 'h2') y += 6;
+		}
+
+		// kullanilmayanlari gizle
+		for (i in used...docTexts.length)
+			docTexts[i].visible = false;
+		for (i in badgeSlot...docBadges.length)
+			docBadges[i].visible = false;
+		for (i in underlineSlot...docUnderlines.length)
+			docUnderlines[i].visible = false;
+
+		docContentH = y + scrollY - topY;
+		if(docContentH < 0) docContentH = 0;
+
+		// sayfa modunda klasik sekmeleri / icerik slotlarini gizle
+		for (t in tabBgs) t.visible = false;
+		for (t in tabTexts) t.visible = false;
+		if(panelBg != null) panelBg.visible = false;
+		if(statusText != null) statusText.visible = false;
+		if(claimBtnBg != null) claimBtnBg.visible = false;
+		if(claimBtnText != null) claimBtnText.visible = false;
+		for (slot in slots) slot.visible = false;
+		if(urlBarBg != null) urlBarBg.visible = true;
+		if(urlBarText != null)
+		{
+			urlBarText.visible = true;
+			urlBarText.text = htmlUrl + (htmlLoading ? '   (indiriliyor...)' : '');
+		}
+		if(docPanel != null) docPanel.visible = true;
+		if(docStatus != null)
+		{
+			docStatus.visible = true;
+			if(htmlLoading)
+				docStatus.text = Language.getPhrase('mio_web_html_loading', 'Mio Web sayfasi indiriliyor...');
+			else
+				docStatus.text = Language.getPhrase('mio_web_html_hint', 'KAYDIR: SURUKLE / SOL-SAG   |   SIFIRLA: YENILE   |   GERI: KAPAT');
 		}
 	}
 
-	/** Web gorunumunde sayfa degistir / yenile. */
+	function getBadge(idx:Int):FlxSprite
+	{
+		while(docBadges.length <= idx)
+		{
+			var s:FlxSprite = new FlxSprite(0, 0);
+			s.makeGraphic(8, 8, 0xFF2A1C44);
+			s.scrollFactor.set();
+			s.visible = false;
+			add(s);
+			docBadges.push(s);
+		}
+		return docBadges[idx];
+	}
+
+	function getUnderline(idx:Int):FlxSprite
+	{
+		while(docUnderlines.length <= idx)
+		{
+			var s:FlxSprite = new FlxSprite(0, 0);
+			s.makeGraphic(8, 2, 0xFF5A4180);
+			s.scrollFactor.set();
+			s.visible = false;
+			add(s);
+			docUnderlines.push(s);
+		}
+		return docUnderlines[idx];
+	}
+
+	/** Sayfayi kaydir (dir=0 -> yenile). */
 	function htmlScrollPage(dir:Int):Void
 	{
 		if(dir == 0)
@@ -757,14 +997,102 @@ class MioWebSubState extends MusicBeatSubstate
 			loadHtmlPage();
 			return;
 		}
-		if(htmlPages.length == 0) return;
-		var prev:Int = htmlPage;
-		htmlPage = FlxMath.wrap(htmlPage + dir, 0, htmlPages.length - 1);
-		if(prev != htmlPage) FlxG.sound.play(Paths.sound('scrollMenu'));
 
-		// Ekrani yeniden kurmaya gerek yok: karti dogrudan tazele
-		htmlRendered = true;
-		renderHtmlPages();
+		var limit:Float = docContentH - docH();
+		if(limit < 0) limit = 0;
+
+		var prev:Float = htmlScroll;
+		htmlScroll = FlxMath.bound(htmlScroll + dir * 120, 0, limit);
+		if(prev != htmlScroll) FlxG.sound.play(Paths.sound('scrollMenu'));
+		renderDoc(htmlScroll);
+		updateScrollBar();
+	}
+
+	/** Sagdaki ince kaydirma cubugu. */
+	function updateScrollBar():Void
+	{
+		if(scrollTrack == null || scrollThumb == null) return;
+
+		var active:Bool = htmlModeActive();
+		var limit:Float = docContentH - docH();
+		var show:Bool = active && limit > 0;
+		scrollTrack.visible = show;
+		scrollThumb.visible = show;
+		if(!show) return;
+
+		var trackH:Float = docH();
+		scrollTrack.setPosition(FlxG.width - 66, docY());
+		scrollTrack.scale.set(1, trackH / 8);
+		scrollTrack.updateHitbox();
+
+		var thumbH:Float = trackH * (docH() / docContentH);
+		if(thumbH < 30) thumbH = 30;
+		var ratio:Float = (limit <= 0) ? 0 : (htmlScroll / limit);
+		scrollThumb.setPosition(FlxG.width - 66, docY() + (trackH - thumbH) * ratio);
+		scrollThumb.scale.set(1, thumbH / 8);
+		scrollThumb.updateHitbox();
+	}
+
+	function ensureScrollBar():Void
+	{
+		if(scrollTrack == null)
+		{
+			scrollTrack = new FlxSprite(0, 0);
+			scrollTrack.makeGraphic(8, 8, 0xFF2C2042);
+			scrollTrack.scrollFactor.set();
+			scrollTrack.visible = false;
+			add(scrollTrack);
+		}
+		if(scrollThumb == null)
+		{
+			scrollThumb = new FlxSprite(0, 0);
+			scrollThumb.makeGraphic(8, 8, 0xFF7850C8);
+			scrollThumb.scrollFactor.set();
+			scrollThumb.visible = false;
+			add(scrollThumb);
+		}
+	}
+
+	/** Sunucuya ulasilamazsa: oyun ici ozet dokumani. */
+	function buildFallbackDoc():Void
+	{
+		doc = [];
+		doc.push({kind: 'h1', text: 'MIO WEB'});
+		doc.push({kind: 'p', text: Language.getPhrase('mio_web_html_offline',
+			'Web sayfasi su an alinamadi; oyun ici ozet gosteriliyor.')});
+		doc.push({kind: 'gap', text: ''});
+
+		doc.push({kind: 'h2', text: Language.getPhrase('mio_web_profile_title', 'HESABIM')});
+		var uname:String = backend.UserSession.username;
+		var loggedIn:Bool = backend.UserSession.isLoggedIn && uname != null && uname.length > 0;
+		if(loggedIn)
+		{
+			doc.push({kind: 'label', text: Language.getPhrase('mio_web_user_line', 'Kullanici: {1}', [uname])});
+			doc.push({kind: 'label', text: Language.getPhrase('mio_web_points_line', 'Puan: {1}', [backend.UserSession.points])});
+		}
+		else
+		{
+			doc.push({kind: 'p', text: Language.getPhrase('mio_web_no_account', 'Henuz bir hesaba giris yapmadin.')});
+			doc.push({kind: 'p', text: Language.getPhrase('mio_web_no_account2', 'Ana menude sag ustteki hesap yazisina bas -> GIRIS YAP.')});
+		}
+
+		doc.push({kind: 'gap', text: ''});
+		doc.push({kind: 'h2', text: Language.getPhrase('mio_web_board_title', 'LIDERLIK TABLOSU')});
+		if(board != null && board.length > 0)
+		{
+			var max:Int = board.length < 10 ? board.length : 10;
+			for (i in 0...max)
+			{
+				var row:Dynamic = board[i];
+				var nm:String = (row != null && row.username != null) ? Std.string(row.username) : '?';
+				var pts:String = (row != null && row.points != null) ? Std.string(row.points) : '0';
+				doc.push({kind: 'p', text: (i + 1) + '. ' + nm + '   ' + pts + ' P'});
+			}
+		}
+		else
+		{
+			doc.push({kind: 'p', text: Language.getPhrase('mio_web_board_empty', 'Tabloda henuz kimse yok.')});
+		}
 	}
 
 	// ------------------------------------------------------------------
@@ -1020,7 +1348,7 @@ class MioWebSubState extends MusicBeatSubstate
 		fillWindow();
 
 		// Web gorunumu acikken slotlar degil sayfa karti gorunsun
-		if(htmlModeActive()) renderHtmlPages();
+		if(htmlModeActive()) { renderDoc(htmlScroll); updateScrollBar(); }
 	}
 
 	function fillWindow():Void
@@ -1042,7 +1370,7 @@ class MioWebSubState extends MusicBeatSubstate
 				slot.y = contentY + (i * LINE_H) + offset;
 				var sz:Int = sizes[idx];
 				var col:Int = colors[idx];
-				slot.setFormat(Paths.font("pixel-latin.ttf"), sz, col, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+				slot.setFormat(Paths.font("vcr-tr.ttf"), sz, col, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 			}
 			else
 			{
@@ -1252,15 +1580,14 @@ class MioWebSubState extends MusicBeatSubstate
 			inputLock -= elapsed;
 
 		// Thread'lerden veri geldikce ciz (gecikme olsa bile)
+		// Sayfa indi ise icerigi ciz
 		if(htmlLoaded && !htmlRendered)
 		{
 			htmlRendered = true;
-			renderHtmlPages();
-		}
-		if(htmlLoading && pageTexts.length > 0 && pageTexts[0] != null && pageTexts[0].visible)
-		{
-			// indirme surerken alt yaziyi guncel tut
-			if(pageFooter != null && !htmlLoaded) pageFooter.text = htmlUrl + '   (indiriliyor...)';
+			var limit:Float = docContentH - docH();
+			htmlScroll = FlxMath.bound(htmlScroll, 0, limit < 0 ? 0 : limit);
+			renderDoc(htmlScroll);
+			updateScrollBar();
 		}
 
 		if(inputLock > 0)
@@ -1296,20 +1623,58 @@ class MioWebSubState extends MusicBeatSubstate
 			return;
 		}
 
-		// Gercek web sayfasi modu: sayfa kartlarina dokununca ilerle
+		// Gercek sayfa modu: kaydirma
 		if(webMode)
 		{
-			for (i in 0...pageBgs.length)
+			var limit:Float = docContentH - docH();
+			if(limit < 0) limit = 0;
+
+			// klavye / touchpad
+			if(controls.UI_UP_P || controls.UI_UP) htmlScroll -= 22 * 60 * elapsed;
+			if(controls.UI_DOWN_P || controls.UI_DOWN) htmlScroll += 22 * 60 * elapsed;
+			if(controls.UI_LEFT_P) htmlScroll -= 160;
+			if(controls.UI_RIGHT_P) htmlScroll += 160;
+			if(controls.RESET) htmlScrollPage(0);
+
+			// fare tekerlegi
+			var wheel:Float = FlxG.mouse.wheel;
+			if(wheel != 0) htmlScroll -= wheel * 60;
+
+			// dokunarak / fareyle surukleyerek kaydir
+			var dragY:Float = -1;
+			var dragDelta:Float = 0;
+			for (touch in FlxG.touches.list)
 			{
-				if(isTouched(pageBgs[i]) || isTouched(pageTexts[i]))
-				{
-					htmlScrollPage(1);
-					return;
-				}
+				if(touch == null) continue;
+				if(touch.justPressed && touch.screenY > docY() && touch.screenY < docY() + docH())
+					dragY = touch.screenY;
+				if(dragY >= 0 && touch.pressed) dragDelta += (touch.screenY - dragY);
+			}
+			if(FlxG.mouse.justPressed && FlxG.mouse.screenY > docY() && FlxG.mouse.screenY < docY() + docH())
+				mioDragY = FlxG.mouse.screenY;
+			if(!FlxG.mouse.pressed) mioDragY = -1;
+			if(mioDragY >= 0 && FlxG.mouse.pressed) dragDelta += (FlxG.mouse.screenY - mioDragY);
+
+			if(dragDelta != 0)
+			{
+				htmlScroll -= dragDelta;
+				if(mioDragY >= 0) mioDragY = FlxG.mouse.screenY;
 			}
 
-			if(controls.UI_LEFT_P || controls.UI_RIGHT_P) htmlScrollPage(1);
-			if(controls.RESET) htmlScrollPage(0);
+			var clamped:Float = FlxMath.bound(htmlScroll, 0, limit);
+			if(clamped != htmlScroll)
+			{
+				htmlScroll = clamped;
+				renderDoc(htmlScroll);
+				updateScrollBar();
+			}
+			else if(dragDelta != 0 || wheel != 0 || controls.UI_UP || controls.UI_DOWN || controls.UI_UP_P || controls.UI_DOWN_P)
+			{
+				renderDoc(htmlScroll);
+				updateScrollBar();
+			}
+
+			// GERI -> kapat
 			if(controls.BACK || (touchPad != null && touchPad.buttonB != null && touchPad.buttonB.justPressed))
 			{
 				closeWeb();
