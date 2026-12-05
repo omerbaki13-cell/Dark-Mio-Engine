@@ -119,14 +119,13 @@ jobs:
           tail -30 /tmp/build.log || true
 
           if [ "$RC" -ne 0 ]; then
-            # İş logları API'den indirilemiyor; derleyici hatalarını
-            # annotation olarak yayınlıyoruz (okunabilir).
-            COUNT=0
-            while IFS= read -r line; do
-              echo "::error::$line"
-              COUNT=$((COUNT + 1))
-              [ "$COUNT" -ge 25 ] && break
-            done < <(grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|expected|Expected" /tmp/build.log | head -25)
+            # İş logları API'den indirilemiyor. GitHub adım başına en fazla
+            # 10 annotation kabul ediyor; bu yüzden hata satırlarını ::error::,
+            # logun sonunu ::warning:: olarak yayınlıyoruz.
+            grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|Expected|Exception" /tmp/build.log               | head -8 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -8 /tmp/build.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::warning::son: $line"
+            done
             echo "::error::lime build başarısız (çıkış kodu $RC)"
             exit 1
           fi
