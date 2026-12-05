@@ -2,6 +2,10 @@ package substates;
 
 import haxe.Http;
 import haxe.Json;
+import flixel.FlxObject;
+import backend.ServerConfig;
+import backend.UserSession;
+import backend.ClientPrefs;
 
 /**
  * MIO WEB – OYUN ICI WEB (HTML PORTAL) GORUNTULEYICI
@@ -69,13 +73,17 @@ class MioWebSubState extends MusicBeatSubstate
 
 	var tab:Int = 0;
 
-	/** Hesap sunucusu adresi: tek kaynak LoginState.SERVER_URL. */
+	// Etkilesim / durum alanlari (Haxe'de kullanilan her alan sinif basinda tanimli olmali)
+	var dragActive:Bool = false;
+	var dragStartY:Float = 0;
+	var dragStartScroll:Float = 0;
+	var inputLock:Float = 0.3;
+	var dataApplied:Bool = false;
+
+	/** Hesap sunucusu adresi: tek kaynak backend.ServerConfig. */
 	function serverUrl():String
 	{
-		var url:String = states.LoginState.SERVER_URL;
-		if(url == null || url.length == 0) url = 'https://dark-mio-engine.onrender.com';
-		while(url.endsWith('/')) url = url.substr(0, url.length - 1);
-		return url;
+		return ServerConfig.base();
 	}
 
 	// --- veriler (arka plan thread'i doldurur) ---
@@ -1212,12 +1220,6 @@ class MioWebSubState extends MusicBeatSubstate
 			if(touch != null && touch.justPressed && touch.overlaps(obj)) return true;
 		return false;
 	}
-
-	var dragActive:Bool = false;
-	var dragStartY:Float = 0;
-	var dragStartScroll:Float = 0;
-	var inputLock:Float = 0.3;
-	var dataApplied:Bool = false;
 
 	override function update(elapsed:Float)
 	{

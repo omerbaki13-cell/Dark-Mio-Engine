@@ -45,6 +45,7 @@ class MainMenuState extends MusicBeatState
 	var mioOptionList:Array<String> = [];
 	var mioDescList:Array<String> = [];
 	var mioDescText:FlxText;
+	var mioDescBox:FlxSprite;
 	var mioSelected:Int = 0;
 	var mioLabel:FlxText;
 
@@ -358,7 +359,8 @@ addTouchPad('NONE', 'E');
 
 		mioOptionList = ['story_mode', 'freeplay'];
 		#if MODS_ALLOWED mioOptionList.push('mods'); #end
-		mioOptionList.push('credits', 'options');
+		mioOptionList.push('credits');
+		mioOptionList.push('options');
 
 		// Klasik Turkce basliklar (ekran goruntusundeki gibi)
 		var labels:Array<String> = [
