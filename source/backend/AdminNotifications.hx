@@ -520,31 +520,29 @@ class AdminNotifications
 		var amount:Int = (item.amount != null) ? Std.int(item.amount) : 0;
 		var reason:String = (item.reason != null) ? Std.string(item.reason).trim() : "";
 
-		var header:String = "ADMIN GONDERDI";
-		var detail:String = "";
-		var extraMsg:String = null;
+		// Baslik: duruma gore "Giris Yapildi" / "Giris Yapilmadi"
+		// Iki alt satir: kullanici adi, altinda kucuk punto puan. Baska satir yok.
+		var header:String = "";
+		var name:String = backend.UserSession.username;
+		var pointsLine:String = "";
 		var color:Int = 0xFFFFD34D;
 
-		if (action == "send_message" || amount == 0)
+		if (name == null || name.length == 0)
 		{
-			header = "ADMIN BILDIRIMI";
-			detail = (reason.length > 0) ? reason : "Yeni bildirim";
-			extraMsg = null;
-			color = 0xFF9B6DFF;
-		}
-		else if (amount > 0)
-		{
-			header = "ADMIN GONDERDI";
-			detail = "+" + amount + " PUAN EKLENDI! (Toplam: " + backend.UserSession.points + " P)";
-			extraMsg = (reason.length > 0) ? reason : null;
-			color = 0xFFFFD34D;
+			header = "Giriş Yapılmadı";
+			name = "Hesabına giriş yap";
+			pointsLine = "";
+			color = 0xFFFF6B6B;
 		}
 		else
 		{
-			header = "ADMIN BILDIRIMI";
-			detail = amount + " PUAN DUSURULDU (Toplam: " + backend.UserSession.points + " P)";
-			extraMsg = (reason.length > 0) ? reason : null;
-			color = 0xFFFF6B6B;
+			header = "Giriş Yapıldı";
+			pointsLine = "Puan: " + backend.UserSession.points;
+			color = 0xFF6BFF9B;
+
+			// Admin puan gonderiminde rengi vurgula
+			if (amount > 0) color = 0xFFFFD34D;
+			else if (amount < 0) color = 0xFFFF6B6B;
 		}
 
 		try
@@ -553,9 +551,10 @@ class AdminNotifications
 		}
 		catch (e:Dynamic) {}
 
-		_activePopup = new AdminNotificationPopup(header, detail, extraMsg, color, function()
+		// Avatar: hesabin fotografi varsa isim yaninda kare olarak cizilir
+		_activePopup = new AdminNotificationPopup(header, name, pointsLine, color, function()
 		{
 			_activePopup = null;
-		});
+		}, backend.Avatars.cached(name));
 	}
 }

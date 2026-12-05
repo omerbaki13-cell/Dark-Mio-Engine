@@ -72,6 +72,13 @@ function createMemoryDb() {
       return u ? { ...u } : null;
     },
 
+    async setAvatar(userId, avatar) {
+      const u = [...users.values()].find((x) => Number(x.id) === Number(userId));
+      if (!u) return null;
+      u.avatar = avatar;
+      return { id: u.id, avatar: avatar };
+    },
+
     async createUser({ username, passwordHash }) {
       if (findByName(username)) {
         const err = new Error('Bu kullanici adi zaten alinmis');
@@ -425,6 +432,20 @@ function createSupabaseDb(url, serviceKey) {
           error: res.error ? res.error.message : null,
         },
       };
+    },
+
+    async setAvatar(userId, avatar) {
+      const res = await supabase.from('users')
+        .update({ avatar: avatar })
+        .eq('id', Number(userId))
+        .select('id, avatar')
+        .maybeSingle();
+      if (res.error) {
+        // avatar sutunu yoksa (eski kurulum) build kirilmasin, sessizce gec
+        if (String(res.error.message || '').indexOf('avatar') !== -1) return null;
+        throw new Error(res.error.message);
+      }
+      return res.data;
     },
 
     async findUserByUsername(username) {

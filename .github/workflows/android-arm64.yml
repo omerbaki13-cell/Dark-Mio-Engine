@@ -99,26 +99,116 @@ jobs:
           grep -o 'version="[^"]*"' Project.xml | head -1
 
       - name: APK derle
+        id: apkbuild
         env:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
-          set -euo pipefail
           haxelib setup ~/haxelib
-          # Eski APK / eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp
-          # eski APK'yı yayınlıyordu. Önce temizle.
+          # Eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp eski APK
+          # yayınlanıyordu. Önce temizle.
           rm -rf export/release/android/bin/app/build/outputs
           rm -rf export/release/android/obj
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || {
-            echo "::warning::lime build basarisiz oldu, gradle ile tekrar deneniyor";
-            sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true;
-            cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease;
+
+          # NOT: lime'in son gradle adımı bu ortamda AndroidManifest.xml'i
+          # ayrıştıramıyor (AGP + lime şablonu uyumsuzluğu, kodla ilgisiz).
+          # Orijinal akıştaki gibi: önce lime, olmazsa manifest yaması + gradle.
+          # Taze olmayan .so paketlenirse DOĞRULAMA adımı yakalar.
+          START=$(date +%s)
+
+          # ------------------------------------------------------------------
+          # WebView köprüsünü lime'in KENDİ Android şablonuna enjekte et.
+          # Repodaki templates/android/template/ eksik/bayat olduğu için
+          # <template> ile override etmek her şeyi bozuyordu (yeni kod
+          # APK'ya hiç girmiyordu). Bu yüzden lime'in gerçek şablonunu
+          # olduğu gibi kullanıp sadece Java dosyamızı + iznini ekliyoruz.
+          # ------------------------------------------------------------------
+          LIME_APP=$(dirname "$(find ~/haxelib/lime -path '*templates/android/template/app/build.gradle' | head -1)")
+          if [ -n "$LIME_APP" ] && [ -d "$LIME_APP" ]; then
+            echo "lime android sablonu: $LIME_APP"
+            mkdir -p "$LIME_APP/src/main/java/com/mio/engine"
+            cp tools/android/MioWebView.java "$LIME_APP/src/main/java/com/mio/engine/MioWebView.java"
+            echo "::notice::MioWebView.java lime sablonuna enjekte edildi"
+            # NOT: build.gradle'a jniLibs eklemek .so'larin APK'ya girmesini
+            # ENGELLIYOR (lime kendi ozel yolunu kullaniyor). Dokunmuyoruz.
+            # src/main/java Android Gradle Plugin'in varsayilan kaynagi,
+            # bu yuzden Java dosyasi kendiliginden derlenir.
+          else
+            echo "::error::lime android sablonu bulunamadi - WebView enjekte edilemedi"
+          fi
+
+          set +e
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 2>&1 | tee /tmp/build.log
+          RC=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$RC" -ne 0 ]; then
+            echo "::notice::lime build başarısız oldu, gradle ile tekrar deneniyor"
+            sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true
+            ( cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease ) 2>&1 | tee -a /tmp/build.log
+            RC=${PIPESTATUS[0]}
+          fi
+
+          echo "--- üretilen .so (mtime) ---"
+          find export/release/android -name '*.so' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -5 || true
+          echo "--- build başlangıcı: $START ---"
+
+          exit "$RC"
+
+      - name: Derleme hatalarını yayınla
+        if: failure()
+        run: |
+          # Tek bir annotation cok satirli olabilir (satirlar %0A ile kodlanir).
+          emit() {
+            printf '::error title=%s::%s\n' "$1" "$(printf '%s' "$2" | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-60000)"
           }
+
+          ERRS=$(grep -n -E "ERROR |error:|Error:|FAILURE|Execution failed|What went wrong|Caused by|Exception|out of memory|Killed" /tmp/build.log | head -25)
+          [ -z "$ERRS" ] && ERRS="(hata satiri bulunamadi)"
+          emit "derleme hatalari" "$ERRS"
+
+          emit "log kuyrugu" "$(tail -30 /tmp/build.log)"
+
+          MAN=export/release/android/bin/app/src/main/AndroidManifest.xml
+          if [ -f "$MAN" ]; then
+            emit "manifest dogrulama" "$(xmllint --noout "$MAN" 2>&1 || echo 'xmllint yok')"
+            emit "manifest icerigi" "$(cat "$MAN")"
+          else
+            emit "manifest" "(dosya yok: $MAN)"
+          fi
+
+          emit "lime xml sablonlari" "$(grep -rn 'lime &ge\|lime &gt;\|if=' ~/haxelib --include=*.xml 2>/dev/null | head -10 || echo yok)"
+
+          echo "::error::lime build basarisiz"
+
+      - name: Derleme logunu sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
+
+      - name: Lime hata satirlari (her zaman)
+        if: always()
+        run: |
+          emit() {
+            printf '::error title=%s::%s\n' "$1" "$(printf '%s' "$2" | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-60000)"
+          }
+          if [ -f /tmp/build.log ]; then
+            # Hata blogu: ERROR satirindan sonraki 12 satir aciklamayi icerir
+            ERRS=$(grep -n -A12 "ERROR " /tmp/build.log | sed 's/\x1b\[[0-9;]*m//g' | head -40)
+            [ -z "$ERRS" ] && ERRS="(lime/haxe hatasi bulunamadi)"
+            emit "haxe/lime hatalari" "$ERRS"
+          else
+            emit "build.log" "yok"
+          fi
 
       - name: Derleme doğrulaması (yeni APK mı, yeni kod içinde mi?)
         run: |
           set -euo pipefail
 
-          APK=$(find export/release/android/bin -name "*.apk" -newermt '-90 minutes' | head -1)
+          APK=$(find export/release/android/bin -name "*.apk" -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+          echo "en yeni APK: $APK"
           test -n "$APK" || APK=$(find export/release/android/bin -name "*.apk" | head -1)
           echo "APK=$APK" >> $GITHUB_ENV
           echo "APK: $APK"
@@ -146,9 +236,16 @@ jobs:
               "Mio Build: ",
               "Ana Ekran Tasarımı",
               "Orijinal: klasik Mio menüsü",  # Ana Ekran Tasarımı açıklaması
+              "KAYDIR: SURUKLE",             # yeni HTML goruntuleyici alt yazisi
+              "main_menu_style_btn_sub",     # ana menudeki tasarim butonu (ceviri anahtari)
+              "MioWebView",                  # gercek Android WebView koprusu
+              "writeSessionNow",             # otomatik giris (cerez)
+              "Giriş Yapıldı",               # yeni bildirim basligi
+              "Puan: ",                      # bildirimdeki kucuk puan satiri
           ]
 
           blob = bytearray()
+          assets = []
           with zipfile.ZipFile(apk) as z:
               for info in z.infolist():
                   if info.filename.endswith(".so"):
@@ -156,11 +253,36 @@ jobs:
                           blob += z.read(info)
                       except Exception:
                           pass
+                  # fontlar APK icinde assets/ altinda paketlenir
+                  if info.filename.startswith("assets/") or ".ttf" in info.filename.lower():
+                      assets.append(info.filename)
 
           print(f"okunan .so verisi: {len(blob) / 1e6:.1f} MB")
+          with zipfile.ZipFile(apk) as z:
+              sos = [(n, i.file_size) for n, i in ((n, z.getinfo(n)) for n in z.namelist()) if n.endswith(".so")]
+          print(f"::notice::APK icindeki .so sayisi: {len(sos)}")
+          for n, sz in sorted(sos, key=lambda x: -x[1])[:6]:
+              print(f"::notice::.so: {n}  {sz/1e6:.1f} MB")
+          print(f"APK icindeki font dosyalari: {[a for a in assets if a.endswith('.ttf')]}")
           if not blob:
               print("::error::APK içinde .so bulunamadı")
               sys.exit(1)
+
+          # WebView koprusu Java sinifi APK icinde var mi? (classes.dex)
+          dex = [a for a in assets if a.endswith(".dex")]
+          with zipfile.ZipFile(apk) as z:
+              dexblob = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+          if b"com/mio/engine/MioWebView" in dexblob:
+              print("::notice::MioWebView Java sinifi APK icinde")
+          else:
+              print("::error::MioWebView sinifi APK icinde YOK - templates/android kullanilmamis!")
+
+          # Yeni Turkce font gercekten paketlenmis mi?
+          ttf = [a for a in assets if a.lower().endswith("vcr-tr.ttf")]
+          if not ttf:
+              print("::error::vcr-tr.ttf APK içinde YOK - font paketlenmemiş!")
+          else:
+              print(f"::notice::vcr-tr.ttf paketlenmis: {ttf[0]}")
 
           flat = bytes(b for b in blob if b != 0)  # UTF-16 -> ASCII görünümü
 
