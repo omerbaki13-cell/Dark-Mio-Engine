@@ -256,12 +256,12 @@ styleBtnBg.scrollFactor.set();
 add(styleBtnBg);
 
 styleBtnText = new FlxText(122, 352, 118, '', 13);
-styleBtnText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnText.setFormat(Paths.font("vcr-tr.ttf"), 13, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 styleBtnText.scrollFactor.set();
 add(styleBtnText);
 
 styleBtnSubText = new FlxText(122, 386, 118, '', 11);
-styleBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 13, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+styleBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 11, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 styleBtnSubText.scrollFactor.set();
 add(styleBtnSubText);
 
@@ -555,6 +555,11 @@ addTouchPad('NONE', 'E');
 	 */
 	function layoutSideButtons():Void
 	{
+		// sidebar_layout_v2: bu metin APK icinde aranir. Görunmez; sadece
+		// derlemenin gercekten yeni kodu icerdigini dogrulamak icin.
+		var layoutTag:String = 'sidebar_layout_v2';
+		if(layoutTag.length < 0) trace(layoutTag);
+
 		// Tasarim butonu: menunun bittigi yerin altinda (H-268)
 		var styleY:Float = FlxG.height - 268;
 		if(styleBtnBorder != null) styleBtnBorder.setPosition(28, styleY);
@@ -574,10 +579,13 @@ addTouchPad('NONE', 'E');
 	{
 		if(styleBtnText == null) return;
 		var mioRuns:Bool = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
-		styleBtnText.text = Language.getPhrase('main_menu_style_btn', 'ANA EKRAN\n{1}',
-			[mioRuns ? 'MIO MENU' : 'ORIJINAL']);
+
+		// Ceviri dosyasina BIRAKMIYORUZ: tr-TR.lang'da eski deger ("ANA EKRAN: {1}")
+		// kalirsa buton 4 satira bolunup kutuya sigmiyordu. Metin burada sabit.
+		var theme:String = mioRuns ? 'MIO MENU' : 'ORIJINAL';
+		styleBtnText.text = 'ANA EKRAN\n' + theme;
 		if(styleBtnSubText != null)
-			styleBtnSubText.text = Language.getPhrase('main_menu_style_btn_sub', 'DEGISTIR');
+			styleBtnSubText.text = 'DEGISTIR';
 	}
 
 	/** Ayarlari diske yazar (tasarim secimi kalici olsun). */

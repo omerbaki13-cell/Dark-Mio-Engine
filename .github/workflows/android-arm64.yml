@@ -242,6 +242,7 @@ jobs:
               "writeSessionNow",             # otomatik giris (cerez)
               "Giriş Yapıldı",               # yeni bildirim basligi
               "Puan: ",                      # bildirimdeki kucuk puan satiri
+              "sidebar_layout_v2",           # sol buton yerlesimi (cakisma fix)
           ]
 
           blob = bytearray()
