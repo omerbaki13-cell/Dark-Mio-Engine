@@ -118,19 +118,26 @@ jobs:
       - name: Derleme hatalarını yayınla
         if: steps.apkbuild.outcome == 'failure'
         run: |
-          {
-            echo "== derleme çıktısının sonu (40 satır) =="
-            tail -40 /tmp/build.log || echo "(log yok)"
-            echo "== hata satırları =="
-            grep -n -E "Error|error:|Unknown identifier|Type not found|Too many arguments|Invalid|Expected|Exception|Killed|out of memory" /tmp/build.log | head -15 || true
-          } > /tmp/summary.txt
+          # Tek bir annotation cok satirli olabilir (satirlar %0A ile kodlanir).
+          emit() {
+            printf '::error title=%s::%s\n' "$1" "$(printf '%s' "$2" | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-60000)"
+          }
 
-          # GitHub adım başına en fazla 10 annotation kabul ediyor
-          head -10 /tmp/summary.txt | while IFS= read -r line; do
-            if [ -n "$line" ]; then echo "::error::$line"; fi
-          done
-          echo "::error::lime build başarısız - yukarıdaki satırlar derleyici çıktısıdır"
-          exit 1
+          ERRS=$(grep -n -E "ERROR |error:|Error:|FAILURE|Execution failed|What went wrong|Caused by|Exception|out of memory|Killed" /tmp/build.log | head -25)
+          [ -z "$ERRS" ] && ERRS="(hata satiri bulunamadi)"
+          emit "derleme hatalari" "$ERRS"
+
+          emit "log kuyrugu" "$(tail -30 /tmp/build.log)"
+
+          echo "::error::lime build basarisiz"
+
+      - name: Derleme logunu sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
 
       - name: Derleme doğrulaması (yeni APK mı, yeni kod içinde mi?)
         run: |
