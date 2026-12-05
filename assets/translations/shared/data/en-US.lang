@@ -254,9 +254,9 @@ description_fps_counter: "If unchecked, hides the FPS counter in the top left co
 setting_vsync: "VSync"
 description_vsync: "If checked, enables VSync to fix screen tearing at the cost of capping FPS to the screen refresh rate.\n(Restart the game for it to take effect)"
 setting_main_menu_style: "Main Menu Style:"
-setting_main_menu_style-klasik: "Classic"
+setting_main_menu_style-orijinal: "Orijinal"
 setting_main_menu_style-mio_menu: "Mio Menu"
-description_main_menu_style: "Which layout should the main menu use?\nClassic: the default Mio menu.\nMio Menu: the classic 3 column theme."
+description_main_menu_style: "Which layout should the main menu use?\nOrijinal: the default Mio menu.\nMio Menu: the classic 3 column theme."
 
 setting_pause_music: "Pause Music:"
 setting_pause_music-none: "None"
