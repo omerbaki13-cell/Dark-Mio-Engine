@@ -42,6 +42,21 @@ BASIC_VAR = re.compile(r'\bvar\s+(\w+)\s*:\s*(Int|Float|Bool)\s*[=;]')
 NULLCMP = re.compile(r'\b(\w+)\s*(?:==|!=)\s*null')
 
 
+TRY_RETURN = re.compile(r'\btry\s+return\b')
+TRY_CATCH_SEMI = re.compile(r'\btry\b[^;{}\n]*\bcatch\s*\([^)]*\)\s*\{\s*\}\s*;')
+
+
+def check_try_forms(lines):
+    """Haxe'de `try return x;` ve `catch(){};` tek satir formlari derlenmez."""
+    out = []
+    for i, line in enumerate(lines, 1):
+        if TRY_RETURN.search(line):
+            out.append((i, "'try return' gecersiz - blok kullan"))
+        if TRY_CATCH_SEMI.search(line):
+            out.append((i, "'catch {};' sonda noktali virgul gecersiz"))
+    return out
+
+
 def check_null_basics(lines):
     """Statik platformda Int/Float/Bool null olamaz."""
     out = []

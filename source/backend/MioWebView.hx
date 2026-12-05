@@ -81,10 +81,18 @@ class MioWebView
 	static function activityContext():Dynamic
 	{
 		#if android
-		try return JNI.createStaticMethod('org/libsdl/app/SDLActivity', 'getContext',
-			'()Landroid/content/Context;')();
+		try
+		{
+			var getCtx:Dynamic = JNI.createStaticMethod('org/libsdl/app/SDLActivity', 'getContext',
+				'()Landroid/content/Context;');
+			return getCtx();
+		}
 		catch(e:Dynamic) {}
-		try return openfl.Lib.application.window; catch(e:Dynamic) {}
+		try
+		{
+			return cast openfl.Lib.application.window;
+		}
+		catch(e:Dynamic) {}
 		return null;
 		#else
 		return null;
@@ -161,7 +169,14 @@ class MioWebView
 	{
 		#if android
 		init();
-		if(_hide != null) try _hide() catch(e:Dynamic) {};
+		if(_hide != null)
+		{
+			try
+			{
+				_hide();
+			}
+			catch(e:Dynamic) {}
+		}
 		#end
 	}
 
@@ -169,7 +184,14 @@ class MioWebView
 	{
 		#if android
 		init();
-		if(_isVisible != null) try return _isVisible() catch(e:Dynamic) {};
+		if(_isVisible != null)
+		{
+			try
+			{
+				return cast _isVisible();
+			}
+			catch(e:Dynamic) {}
+		}
 		#end
 		return false;
 	}
@@ -178,7 +200,14 @@ class MioWebView
 	{
 		#if android
 		init();
-		if(_eval != null) try _eval(js) catch(e:Dynamic) {};
+		if(_eval != null)
+		{
+			try
+			{
+				_eval(js);
+			}
+			catch(e:Dynamic) {}
+		}
 		#end
 	}
 }
