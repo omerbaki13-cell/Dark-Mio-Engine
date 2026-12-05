@@ -147,7 +147,7 @@ jobs:
               "Ana Ekran Tasarımı",
               "Orijinal: klasik Mio menüsü",  # Ana Ekran Tasarımı açıklaması
               "KAYDIR: SURUKLE",             # yeni HTML goruntuleyici alt yazisi
-              "DEGISTIR",                    # ana menudeki tasarim butonu
+              "main_menu_style_btn_sub",     # ana menudeki tasarim butonu (ceviri anahtari)
           ]
 
           blob = bytearray()
