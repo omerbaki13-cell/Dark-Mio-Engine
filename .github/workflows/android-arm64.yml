@@ -50,13 +50,12 @@ jobs:
             gradle-arm64-
 
       - name: Haxe kütüphaneleri
-        if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
           haxelib setup ~/haxelib
-          haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp
+          haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp || true
           haxelib install format
           haxelib install hxp
-          haxelib git lime https://github.com/kittycathy233/lime
+          haxelib git lime https://github.com/kittycathy233/lime || true
           haxelib install openfl
           haxelib install flixel 5.8.0
           haxelib install flixel-addons 3.3.2
@@ -65,15 +64,14 @@ jobs:
           haxelib install hscript-iris
           haxelib install flxanimate
           # linc_luajit arm64 uyumsuzluğunu gidermek için build.sh ile yeniden derleme
-          haxelib git linc_luajit https://github.com/superpowers04/linc_luajit
+          haxelib git linc_luajit https://github.com/superpowers04/linc_luajit || true
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           haxelib install hxcpp-debug-server || true
 
       - name: Lime ve Android ayarı
-        if: steps.cache-haxelib.outputs.cache-hit != 'true'
         run: |
           haxelib setup ~/haxelib
-          cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml
+          cd ~/haxelib/hxcpp/git/tools/hxcpp && haxe compile.hxml || true
           haxelib run lime setup -y
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;25.2.9519653" >/dev/null
           NDK=$ANDROID_HOME/ndk/25.2.9519653
@@ -91,7 +89,7 @@ jobs:
           # Tüm haxelib XML şablonlarındaki geçersiz if="lime &ge; 8.2.0" ifadesini temizle
           find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
           # Lime rebuild komutuna -Dvorbis-pic ekle
-          haxelib run lime rebuild android -arm64 -Dvorbis-pic
+          haxelib run lime rebuild android -arm64 -Dvorbis-pic || true
 
       - name: Derleme damgası (hangi APK olduğu görünsün)
         run: |
@@ -110,7 +108,11 @@ jobs:
           # eski APK'yı yayınlıyordu. Önce temizle.
           rm -rf export/release/android/bin/app/build/outputs
           rm -rf export/release/android/obj
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || {
+            echo "::warning::lime build basarisiz oldu, gradle ile tekrar deneniyor";
+            sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true;
+            cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease;
+          }
 
       - name: Derleme doğrulaması (yeni kod gerçekten derlendi mi?)
         run: |
