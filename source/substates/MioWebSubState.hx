@@ -687,9 +687,9 @@ class MioWebSubState extends MusicBeatSubstate
 		out = ~/<button[^>]*>/gi.replace(out, MARK + 'bt' + MARK);
 		out = ~/<p[^>]*>/gi.replace(out, MARK + 'p' + MARK);
 		out = ~/<li[^>]*>/gi.replace(out, MARK + 'p' + MARK);
-		out = ~/<span[^>]*class="[^"]*badge[^"]*"[^>]*>/gi.replace(out, MARK + 'bd' + MARK);
+		out = ~/<span[^>]*class="badge[^"]*"[^>]*>/gi.replace(out, MARK + 'bd' + MARK);
 		out = ~/<section[^>]*>/gi.replace(out, MARK + 'gap' + MARK);
-		out = ~/<div[^>]*class="[^"]*(card|panel-card|daily-box|mini-stat)[^"]*"[^>]*>/gi.replace(out, MARK + 'gap' + MARK);
+		out = ~/<div[^>]*class="(card|panel-card|daily-box|mini-stat)[^"]*"[^>]*>/gi.replace(out, MARK + 'gap' + MARK);
 		out = ~/<\/(h1|h2|h3|label|button|p|li|span|section|div|a|strong)>/gi.replace(out, MARK + 'end' + MARK);
 
 		// kalan etiketler: sadece sil (satir icinde)
@@ -824,10 +824,25 @@ class MioWebSubState extends MusicBeatSubstate
 	}
 
 	/** Cizim alaninin sol ust kosesi (panel/URL cubugu altinda). */
-	function docX():Float return 74;
-	function docY():Float return 190;
-	function docW():Float return FlxG.width - 74 - 88;
-	function docH():Float return FlxG.height - 190 - 96;
+	function docX():Float
+	{
+		return 74;
+	}
+
+	function docY():Float
+	{
+		return 190;
+	}
+
+	function docW():Float
+	{
+		return FlxG.width - 74 - 88;
+	}
+
+	function docH():Float
+	{
+		return FlxG.height - 190 - 96;
+	}
 
 	/** HTML belgesini (doc) sayfaya cizer. scrollY: sayfa kaydirmasi. */
 	function renderDoc(scrollY:Float):Void
@@ -857,16 +872,15 @@ class MioWebSubState extends MusicBeatSubstate
 			var color:Int = 0xFFF2ECFF;
 			var indent:Float = 0;
 			var lineGap:Float = 3;
-			var bold:Bool = false;
 
 			switch(kind)
 			{
 				case 'h1':
-					size = 30; color = 0xFFFFD34D; bold = true; y += 6;
+					size = 30; color = 0xFFFFD34D; y += 6;
 				case 'h2':
-					size = 19; color = 0xFFFFD34D; bold = true; y += 8;
+					size = 19; color = 0xFFFFD34D; y += 8;
 				case 'h3':
-					size = 16; color = 0xFFFFD34D; bold = true;
+					size = 16; color = 0xFFFFD34D;
 				case 'badge':
 					size = 13; color = 0xFF9B6DFF; indent = 8;
 				case 'label':
