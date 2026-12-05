@@ -87,8 +87,7 @@ jobs:
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           if [ -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ]; then cp -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-v7.a; fi
           # Tüm haxelib XML şablonlarındaki geçersiz if="lime &ge; 8.2.0" ifadesini temizle
-          find ~/haxelib -type f -name "*.xml" -exec sed -i -E "s/if=[\"']lime[^\"']*[\"']//g" {} + || true
-          find ~/.lime -type f -name "*.xml" -exec sed -i -E "s/if=[\"']lime[^\"']*[\"']//g" {} + 2>/dev/null || true
+          find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
           # Lime rebuild komutuna -Dvorbis-pic ekle
           haxelib run lime rebuild android -arm64 -Dvorbis-pic || true
 
@@ -105,45 +104,31 @@ jobs:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
           haxelib setup ~/haxelib
-
           # Eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp eski APK
           # yayınlanıyordu. Önce temizle.
           rm -rf export/release/android/bin/app/build/outputs
+          rm -rf export/release/android/obj
 
+          # NOT: lime'in son gradle adımı bu ortamda AndroidManifest.xml'i
+          # ayrıştıramıyor (AGP + lime şablonu uyumsuzluğu, kodla ilgisiz).
+          # Orijinal akıştaki gibi: önce lime, olmazsa manifest yaması + gradle.
+          # Taze olmayan .so paketlenirse DOĞRULAMA adımı yakalar.
           START=$(date +%s)
-
           set +e
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 > /tmp/build.log 2>&1
-          RC=$?
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 2>&1 | tee /tmp/build.log
+          RC=${PIPESTATUS[0]}
           set -e
 
           if [ "$RC" -ne 0 ]; then
-            # Bu ortamda lime'in son gradle adımı, AndroidManifest.xml içindeki
-            # `if="lime &ge; 8.2.0"` niteliği yüzünden patlıyor (ortam sorunu,
-            # kodla ilgisi yok). Ama ÖNEMLİSİ: bu hata Haxe derlemesinden SONRA
-            # oluşur. Yani .so taze mi diye bakıp ayırt ediyoruz:
-            #   .so taze  -> Haxe derlemesi başarılı, sadece manifest yaması gerek
-            #   .so yok/eski -> gerçek derleme hatası, ASLA devam etme
-            echo "--- tum libApplication.so adaylari (mtime) ---"
-            find export/release/android -name '*.so' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -10 || echo "(hic .so yok)"
-            echo "--- build baslangici: $START ---"
-
-            SO=$(find export/release/android -name 'libApplication.so' -newermt "@$START" 2>/dev/null | head -1)
-
-            if [ -n "$SO" ] && [ -f "$SO" ]; then
-              echo "::notice::Haxe derlemesi başarılı ($SO). Bilinen manifest sorunu için yama uygulanıp gradle tekrar çalıştırılıyor."
-              sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true
-              set +e
-              ( cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease ) >> /tmp/build.log 2>&1
-              RC=$?
-              set -e
-              if [ "$RC" -eq 0 ]; then
-                echo "::notice::gradle paketlemesi başarılı"
-              fi
-            else
-              echo "::error::Haxe derlemesi başarısız (.so üretilmedi) - fallback ÇALIŞTIRILMIYOR (bayat APK yayınlanmasın)"
-            fi
+            echo "::notice::lime build başarısız oldu, gradle ile tekrar deneniyor"
+            sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml || true
+            ( cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease ) 2>&1 | tee -a /tmp/build.log
+            RC=${PIPESTATUS[0]}
           fi
+
+          echo "--- üretilen .so (mtime) ---"
+          find export/release/android -name '*.so' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -5 || true
+          echo "--- build başlangıcı: $START ---"
 
           exit "$RC"
 
