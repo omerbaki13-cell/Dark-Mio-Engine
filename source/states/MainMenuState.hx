@@ -34,8 +34,20 @@ class MainMenuState extends MusicBeatState
 	var leftOption:String = #if ACHIEVEMENTS_ALLOWED 'achievements' #else null #end;
 	var rightOption:String = 'options';
 
+	var bg:FlxSprite;
 	var magenta:FlxSprite;
 	var camFollow:FlxObject;
+
+	// ---- "Mio Menu" (klasik 3 sutunlu tema) ----
+	var isMioMenu:Bool = false;
+	var mioItems:Array<FlxText> = [];
+	var mioBaseNames:Array<String> = [];
+	var mioOptionList:Array<String> = [];
+	var mioDescList:Array<String> = [];
+	var mioDescText:FlxText;
+	var mioSelected:Int = 0;
+	var mioLabel:FlxText;
+
 	var mwBtnBg:FlxSprite;
 	var mwBtnBorder:FlxSprite;
 	var mwBtnText:FlxText;
@@ -117,7 +129,7 @@ return false;
 		persistentUpdate = persistentDraw = true;
 
 		var yScroll:Float = 0.25;
-		var bg:FlxSprite = new FlxSprite(-80).loadGraphic(Paths.image('menuBG'));
+		bg = new FlxSprite(-80).loadGraphic(Paths.image('menuBG'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.scrollFactor.set(0, yScroll);
 		bg.setGraphicSize(Std.int(bg.width * 1.175));
@@ -164,7 +176,6 @@ return false;
 		fnfVer.scrollFactor.set();
 		fnfVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(fnfVer);
-		changeItem();
 
 		#if ACHIEVEMENTS_ALLOWED
 		// Unlocks "Freaky on a Friday Night" achievement if it's a Friday and between 18:00 PM and 23:59 PM
@@ -220,7 +231,294 @@ mwBtnSubText.setFormat(Paths.font("vcr.ttf"), 15, 0xFFD9C9FF, CENTER, FlxTextBor
 mwBtnSubText.scrollFactor.set();
 add(mwBtnSubText);
 
+isMioMenu = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
+if(isMioMenu) buildMioMenu();
+else changeItem();
+
 addTouchPad('NONE', 'E');
+	}
+
+	/**
+	 * "Mio Menu" temasi: Klasik Psych Engine menusundeki gibi uc dikey panel.
+	 *  - Sol koyu panel: HIKAYE MODU / | SERBEST OYUN / MODLAR / BASARIMLAR / YAPIMCILAR / AYARLAR
+	 *  - Orta panel: arka plan (daha acik)
+	 *  - Sag koyu panel: secili ogenin aciklamasi
+	 * Orijinal menu sprite'lari gizlenir; MW / HESAP / MAC KAYITLARI butonlari aynen kalir.
+	 */
+	function buildMioMenu()
+	{
+		// Orijinal menu ogesi sprite'larini gizle
+		if(menuItems != null)
+		{
+			for(memb in menuItems.members)
+			{
+				memb.visible = false;
+				memb.animation.play('idle');
+				memb.centerOffsets();
+			}
+		}
+		if(leftItem != null) leftItem.visible = false;
+		if(rightItem != null) rightItem.visible = false;
+
+		// Arka plani klasik temaya cevir (pembe/mor desature arka plan + panel perdesi)
+		if(magenta != null)
+		{
+			magenta.visible = true;
+			magenta.color = 0xFFfd719b;
+		}
+		if(bg != null) bg.color = 0xFF8A8A8A;
+
+		// Panel perdesi (tum ekrani kaplayan koyu katman; paneller bunun uzerine cizilir)
+		var shadeWidth:Float = FlxG.width / 3;
+		// NOT: paneller bg + magenta'nin hemen ustune eklenir (insert), boylece
+		// MW / HESAP / MAC KAYITLARI butonlari panellerin ONUNDE kalir.
+		var layer:Int = 0;
+		for (member in members)
+		{
+			if(member != bg && member != magenta && member != menuItems && member != camFollow) layer++;
+		}
+
+		var leftPanel:FlxSprite = new FlxSprite(0, 0).makeGraphic(Std.int(shadeWidth), FlxG.height, 0xFF120C1C);
+		leftPanel.alpha = 0.62;
+		leftPanel.scrollFactor.set();
+		insert(layer++, leftPanel);
+
+		var rightPanel:FlxSprite = new FlxSprite(FlxG.width - shadeWidth, 0).makeGraphic(Std.int(shadeWidth), FlxG.height, 0xFF120C1C);
+		rightPanel.alpha = 0.62;
+		rightPanel.scrollFactor.set();
+		insert(layer++, rightPanel);
+
+		// Ust ve alt koyu seritler (basliklar daha rahat okunsun)
+		var topStrip:FlxSprite = new FlxSprite(0, 0).makeGraphic(FlxG.width, 54, 0xFF0B0712);
+		topStrip.alpha = 0.55;
+		topStrip.scrollFactor.set();
+		insert(layer++, topStrip);
+
+		var botStrip:FlxSprite = new FlxSprite(0, FlxG.height - 46).makeGraphic(FlxG.width, 46, 0xFF0B0712);
+		botStrip.alpha = 0.55;
+		botStrip.scrollFactor.set();
+		insert(layer++, botStrip);
+
+		// "MW" butonunu sol sutunun altina tasi (menu yazilariyla cakismasin)
+		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, FlxG.height - 186);
+		if(mwBtnBg != null) mwBtnBg.setPosition(32, FlxG.height - 182);
+		if(mwBtnText != null) mwBtnText.setPosition(32, FlxG.height - 174);
+		if(mwBtnSubText != null) mwBtnSubText.setPosition(32, FlxG.height - 122);
+
+		// Sol sutun basligi
+		var leftTitle:FlxText = new FlxText(28, 74, Std.int(shadeWidth - 40), 'MIO ENGINE', 18);
+		leftTitle.setFormat(Paths.font("pixel-latin.ttf"), 18, 0xFFFFD34D, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		leftTitle.scrollFactor.set();
+		add(leftTitle);
+
+		mioOptionList = ['story_mode', 'freeplay'];
+		#if MODS_ALLOWED mioOptionList.push('mods'); #end
+		mioOptionList.push('credits', 'options');
+
+		// Klasik Turkce basliklar (ekran goruntusundeki gibi)
+		var labels:Array<String> = [
+			Language.getPhrase('mio_menu_story', 'HIKAYE MODU'),
+			Language.getPhrase('mio_menu_freeplay', 'SERBEST OYUN')
+		];
+		#if MODS_ALLOWED labels.push(Language.getPhrase('mio_menu_mods', 'MODLAR')); #end
+		labels.push(Language.getPhrase('mio_menu_credits', 'YAPIMCILAR'));
+		labels.push(Language.getPhrase('mio_menu_options', 'AYARLAR'));
+
+		// Ayni sirada "BASARIMLAR" da listeye eklenir (varsa)
+		#if ACHIEVEMENTS_ALLOWED
+		mioOptionList.insert(mioOptionList.length - 2, 'achievements');
+		labels.insert(labels.length - 2, Language.getPhrase('mio_menu_achievements', 'BASARIMLAR'));
+		#end
+
+		mioDescList = [
+			Language.getPhrase('mio_menu_desc_story', 'Hikaye Modu,\nSarkilari Sirayla\nOynayabilecegin\nAna Moddur.'),
+			Language.getPhrase('mio_menu_desc_freeplay', 'Serbest Mod,\nIstediginiz\nSarkilari Buradan\nOynayabilirsiniz.')
+		];
+		#if MODS_ALLOWED mioDescList.push(Language.getPhrase('mio_menu_desc_mods', 'Modlar,\nIndirdiginiz\nModlari Buradan\nAcabilirsiniz.')); #end
+		mioDescList.push(Language.getPhrase('mio_menu_desc_credits', 'Yapimcilar,\nOyunun Yapiminda\nEmeği Gecenler\nBurada.'));
+		mioDescList.push(Language.getPhrase('mio_menu_desc_options', 'Ayarlar,\nOyun Ve Gorsel\nAyarlarini Buradan\nDegistirebilirsiniz.'));
+		#if ACHIEVEMENTS_ALLOWED
+		mioDescList.insert(mioDescList.length - 2, Language.getPhrase('mio_menu_desc_achievements', 'Basarimlar,\nKazandiginiz\nBasarimlari Burada\nGorebilirsiniz.'));
+		#end
+
+		var startY:Float = 130;
+		var stepY:Float = 58;
+		for (i in 0...labels.length)
+		{
+			var txt:FlxText = new FlxText(28, startY + stepY * i, Std.int(shadeWidth - 40), labels[i], 30);
+			txt.setFormat(Paths.font("pixel-latin.ttf"), 30, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			txt.scrollFactor.set();
+			add(txt);
+			mioItems.push(txt);
+			mioBaseNames.push(labels[i]);
+		}
+
+		// Sag sutun: secili ogenin aciklamasi
+		mioDescText = new FlxText(FlxG.width - shadeWidth + 18, 0, Std.int(shadeWidth - 36), '', 20);
+		mioDescText.setFormat(Paths.font("pixel-latin.ttf"), 20, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		mioDescText.scrollFactor.set();
+		add(mioDescText);
+
+		// Alt bilgi: tema adi
+		mioLabel = new FlxText(0, FlxG.height - 34, FlxG.width, Language.getPhrase('mio_menu_theme', '(Klasik Tema)'), 16);
+		mioLabel.setFormat(Paths.font("pixel-latin.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		mioLabel.scrollFactor.set();
+		add(mioLabel);
+
+		mioSelected = 0;
+		refreshMioMenu();
+	}
+
+	/** "Mio Menu" temasinda secili ogeyi (buyuk + | isareti) ve aciklamayi gunceller. */
+	function refreshMioMenu(sound:Bool = false)
+	{
+		if(mioItems == null || mioItems.length == 0) return;
+
+		for (i in 0...mioItems.length)
+		{
+			var item:FlxText = mioItems[i];
+			if(item == null) continue;
+
+			var baseName:String = (i < mioBaseNames.length) ? mioBaseNames[i] : Std.string(item.text);
+
+			if(i == mioSelected)
+			{
+				item.text = '| ' + baseName;
+				item.size = 34;
+				item.color = FlxColor.WHITE;
+				item.alpha = 1;
+			}
+			else
+			{
+				item.text = baseName;
+				item.size = 27;
+				item.color = 0xFFE6DDF5;
+				item.alpha = 0.85;
+			}
+			item.updateHitbox();
+		}
+
+		if(mioDescText != null && mioDescList != null && mioSelected < mioDescList.length)
+		{
+			mioDescText.text = mioDescList[mioSelected];
+			mioDescText.screenCenter(Y);
+			mioDescText.y -= 20;
+		}
+
+		if(sound) FlxG.sound.play(Paths.sound('scrollMenu'));
+	}
+
+	/** "Mio Menu" temasinda klavye / dokunmatik / fare ile gezinme. */
+	function updateMioMenu()
+	{
+		if(mioItems == null || mioItems.length == 0) return;
+
+		var changed:Bool = false;
+		if(controls.UI_UP_P)
+		{
+			mioSelected = FlxMath.wrap(mioSelected - 1, 0, mioItems.length - 1);
+			changed = true;
+		}
+		if(controls.UI_DOWN_P)
+		{
+			mioSelected = FlxMath.wrap(mioSelected + 1, 0, mioItems.length - 1);
+			changed = true;
+		}
+
+		// Fare / dokunmatik: uzerine gelince sec, dokununca ac
+		for (i in 0...mioItems.length)
+		{
+			var item:FlxText = mioItems[i];
+			if(item == null) continue;
+
+			if(FlxG.mouse.overlaps(item) || anyTouchOverlaps(item))
+			{
+				if(mioSelected != i)
+				{
+					mioSelected = i;
+					changed = true;
+				}
+				if(isTouched(item))
+				{
+					refreshMioMenu();
+					acceptMioMenu();
+					return;
+				}
+			}
+		}
+
+		if(changed) refreshMioMenu(true);
+
+		if(controls.ACCEPT || touchPad.buttonA.justPressed)
+		{
+			acceptMioMenu();
+			return;
+		}
+	}
+
+	function anyTouchOverlaps(obj:FlxObject):Bool
+	{
+		for (touch in FlxG.touches.list)
+			if(touch != null && touch.overlaps(obj)) return true;
+		return false;
+	}
+
+	// Mio Web acikken ana menu girdisini kilitle (ayni dokunusla tekrar acilmasin)
+	var webOpen:Bool = false;
+	var inputLock:Float = 0;
+
+	/** MW butonu: Mio Web (HTML) portalini oyunun ICINDEN acar. */
+	function openMioWeb()
+	{
+		if(webOpen) return;
+		webOpen = true;
+		inputLock = 0.35;
+		openSubState(new substates.MioWebSubState());
+	}
+
+	/** "Mio Menu" temasinda bir oge secildiginde ilgili ekrana gider. */
+	function acceptMioMenu()
+	{
+		if(mioSelected < 0 || mioSelected >= mioOptionList.length) return;
+		var option:String = mioOptionList[mioSelected];
+
+		selectedSomethin = true;
+		FlxG.mouse.visible = false;
+		FlxG.sound.play(Paths.sound('confirmMenu'));
+
+		switch (option)
+		{
+			case 'story_mode':
+				MusicBeatState.switchState(new StoryMenuState());
+			case 'freeplay':
+				MusicBeatState.switchState(new FreeplayState());
+
+			#if MODS_ALLOWED
+			case 'mods':
+				MusicBeatState.switchState(new ModsMenuState());
+			#end
+
+			#if ACHIEVEMENTS_ALLOWED
+			case 'achievements':
+				MusicBeatState.switchState(new AchievementsMenuState());
+			#end
+
+			case 'credits':
+				MusicBeatState.switchState(new CreditsState());
+
+			case 'options':
+				MusicBeatState.switchState(new OptionsState());
+				OptionsState.onPlayState = false;
+				if (PlayState.SONG != null)
+				{
+					PlayState.SONG.arrowSkin = null;
+					PlayState.SONG.splashSkin = null;
+					PlayState.stageUI = 'normal';
+				}
+
+			default:
+				selectedSomethin = false;
+		}
 	}
 
 	function createMenuItem(name:String, x:Float, y:Float):FlxSprite
@@ -252,7 +550,15 @@ addTouchPad('NONE', 'E');
 		// Maç kayıtlarını render + Supabase tarafına gönder
 		backend.MatchRecords.tick();
 
-		if (!selectedSomethin)
+		// Mio Web alt ekrani kapandiysa kisa bir girdi kilidi uygula
+		if(webOpen && subState == null)
+		{
+			webOpen = false;
+			inputLock = 0.25;
+		}
+		if(inputLock > 0) inputLock -= elapsed;
+
+		if (!selectedSomethin && subState == null && inputLock <= 0)
 		{
 			if(checkLoginIndicatorTouch())
 			{
@@ -278,7 +584,7 @@ addTouchPad('NONE', 'E');
 				}
 			}
 
-			// Sol ortadaki MW butonu -> Onrender web sitesini acar
+			// MW butonu -> Mio Web (HTML) portalini OYUNUN ICINDEN acar
 			if(mwBtnBorder != null)
 			{
 				var overMw:Bool = FlxG.mouse.overlaps(mwBtnBorder);
@@ -288,23 +594,27 @@ addTouchPad('NONE', 'E');
 				if(isTouched(mwBtnBorder) || isTouched(mwBtnBg) || isTouched(mwBtnText))
 				{
 					FlxG.sound.play(Paths.sound('confirmMenu'));
-					var webUrl:String = states.LoginState.SERVER_URL;
-					if(backend.UserSession.isLoggedIn && backend.UserSession.username != null && backend.UserSession.username.length > 0)
-					{
-						webUrl += '/?user=' + StringTools.urlEncode(backend.UserSession.username);
-					}
-					CoolUtil.browserLoad(webUrl);
+					openMioWeb();
 					return;
 				}
 			}
 
-			if (controls.UI_UP_P)
-				changeItem(-1);
+			if(isMioMenu)
+			{
+				updateMioMenu();
+				if(selectedSomethin) return;
+			}
+			else
+			{
+				if (controls.UI_UP_P)
+					changeItem(-1);
 
-			if (controls.UI_DOWN_P)
-				changeItem(1);
+				if (controls.UI_DOWN_P)
+					changeItem(1);
+			}
 
 			var allowMouse:Bool = allowMouse;
+			if (isMioMenu) allowMouse = false; // Mio Menu'de fare ile gezinme updateMioMenu() icinde
 			if (allowMouse && ((FlxG.mouse.deltaScreenX != 0 && FlxG.mouse.deltaScreenY != 0) || FlxG.mouse.justPressed)) //FlxG.mouse.deltaScreenX/Y checks is more accurate than FlxG.mouse.justMoved
 			{
 				allowMouse = false;
@@ -367,13 +677,13 @@ addTouchPad('NONE', 'E');
 					}
 				}
 			}
-			else
+			else if(!isMioMenu)
 			{
 				timeNotMoving += elapsed;
 				if(timeNotMoving > 2) FlxG.mouse.visible = false;
 			}
 
-			switch(curColumn)
+			if(!isMioMenu) switch(curColumn)
 			{
 				case CENTER:
 					if(controls.UI_LEFT_P && leftOption != null)
@@ -410,7 +720,7 @@ addTouchPad('NONE', 'E');
 				MusicBeatState.switchState(new TitleState());
 			}
 
-			if (controls.ACCEPT || (FlxG.mouse.overlaps(menuItems, FlxG.camera) && FlxG.mouse.justPressed && allowMouse))
+			if (!isMioMenu && (controls.ACCEPT || (FlxG.mouse.overlaps(menuItems, FlxG.camera) && FlxG.mouse.justPressed && allowMouse)))
 			{
 				FlxG.sound.play(Paths.sound('confirmMenu'));
 				selectedSomethin = true;
@@ -498,6 +808,16 @@ addTouchPad('NONE', 'E');
 
 	function changeItem(change:Int = 0)
 	{
+		if(isMioMenu)
+		{
+			if(change != 0 && mioItems.length > 0)
+			{
+				mioSelected = FlxMath.wrap(mioSelected + change, 0, mioItems.length - 1);
+				refreshMioMenu(true);
+			}
+			return;
+		}
+
 		if(change != 0) curColumn = CENTER;
 		curSelected = FlxMath.wrap(curSelected + change, 0, optionShit.length - 1);
 		FlxG.sound.play(Paths.sound('scrollMenu'));
