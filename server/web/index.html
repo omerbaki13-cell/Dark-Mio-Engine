@@ -82,6 +82,16 @@
   .msg.ok{color:var(--ok)}
 
   .stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}
+  /* Profil fotografi (oyunda isim yaninda kare olarak gorunur) */
+  .avatar-row{display:flex;align-items:center;gap:14px;margin:0 0 14px}
+  .avatar-box{width:76px;height:76px;border-radius:14px;overflow:hidden;border:2px solid var(--accent);
+    background:#150e22;display:flex;align-items:center;justify-content:center;flex:none}
+  .avatar-box img{width:100%;height:100%;object-fit:cover;display:block}
+  .avatar-box .ph{font-size:30px;font-weight:800;color:var(--gold)}
+  .avatar-actions{display:flex;flex-direction:column;gap:7px}
+  .avatar-actions .hint{font-size:11.5px;color:var(--muted);line-height:1.45;max-width:330px}
+  .avatar-actions input[type=file]{display:none}
+  .btn.small{padding:9px 14px;font-size:12.5px}
   .mini-stat{background:#150e22;border:1px solid var(--line);border-radius:11px;padding:11px 10px;text-align:center}
   .mini-stat .k{font-size:10px;color:var(--muted);letter-spacing:.7px}
   .mini-stat .v{font-size:18px;font-weight:800;margin-top:4px;color:var(--text)}
@@ -171,6 +181,17 @@
 
       <!-- Giris yapilmis gorunum -->
       <div id="profileBox" hidden>
+        <!-- Profil fotografi: yuklenen resim oyunda isim yaninda kare cikar -->
+        <div class="avatar-row">
+          <div class="avatar-box" id="avatarBox"><span class="ph" id="avatarPh">?</span></div>
+          <div class="avatar-actions">
+            <input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp">
+            <button class="btn small" id="btnAvatarPick" type="button">FOTOĞRAF SEÇ</button>
+            <button class="btn small" id="btnAvatarRemove" type="button" hidden>FOTOĞRAFI KALDIR</button>
+            <div class="hint" id="avatarHint">Kare bir fotoğraf seç. Oyun içinde isminin yanında görünür.</div>
+          </div>
+        </div>
+
         <div class="stats-row">
           <div class="mini-stat"><div class="k">KULLANICI</div><div class="v" id="pUsername">—</div></div>
           <div class="mini-stat"><div class="k">TOPLAM PUAN</div><div class="v gold" id="pPoints">0</div></div>
@@ -327,6 +348,12 @@
     btnGoBoard: document.getElementById('btnGoBoard'),
     btnLogout: document.getElementById('btnLogout'),
     profileMsg: document.getElementById('profileMsg'),
+    avatarBox: document.getElementById('avatarBox'),
+    avatarPh: document.getElementById('avatarPh'),
+    avatarFile: document.getElementById('avatarFile'),
+    btnAvatarPick: document.getElementById('btnAvatarPick'),
+    btnAvatarRemove: document.getElementById('btnAvatarRemove'),
+    avatarHint: document.getElementById('avatarHint'),
     boardLink: document.getElementById('boardLink')
   };
 
@@ -405,6 +432,93 @@
     }
   }
 
+  // ---- Profil fotografi ------------------------------------------------
+  // Yuklenen kare resim Supabase (users.avatar) icinde data URI olarak
+  // durur; oyun da isim yaninda kare gosterir.
+  var AVATAR_MAX = 300 * 1024;
+
+  function renderAvatar(dataUri) {
+    if (!el.avatarBox) return;
+    el.avatarBox.innerHTML = '';
+    if (dataUri) {
+      var img = document.createElement('img');
+      img.src = dataUri;
+      img.alt = 'Profil fotografi';
+      el.avatarBox.appendChild(img);
+      el.btnAvatarRemove.hidden = false;
+    } else {
+      var ph = document.createElement('span');
+      ph.className = 'ph';
+      ph.textContent = (currentSession && currentSession.username ? currentSession.username.substr(0, 1) : '?').toUpperCase();
+      el.avatarBox.appendChild(ph);
+      el.btnAvatarRemove.hidden = true;
+    }
+  }
+
+  // Kucuk kareye kirp + yeniden boyutla (300 KB sinirini asmasin)
+  function toAvatarDataUri(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Dosya okunamadi')); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('Resim acilamadi')); };
+        img.onload = function () {
+          var SIDE = 256;
+          var cv = document.createElement('canvas');
+          cv.width = SIDE; cv.height = SIDE;
+          var ctx = cv.getContext('2d');
+          // Kareye ortala (cover)
+          var side = Math.min(img.width, img.height);
+          var sx = (img.width - side) / 2;
+          var sy = (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, SIDE, SIDE);
+          var out = cv.toDataURL('image/jpeg', 0.82);
+          if (out.length > AVATAR_MAX * 1.4) out = cv.toDataURL('image/jpeg', 0.6);
+          resolve(out);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadAvatar(file) {
+    if (!currentSession || !currentSession.username) return;
+    el.avatarHint.textContent = 'Yukleniyor...';
+    try {
+      var dataUri = await toAvatarDataUri(file);
+      // Sifre formu gizli olabilir; giris yaparken kullanilan sifreyi iste
+      var pw = prompt(currentSession.username + ' icin sifreni gir (avatar degisikligi icin gerekli):');
+      if (!pw) { el.avatarHint.textContent = 'Iptal edildi.'; return; }
+
+      var res = await api('/avatar', {
+        method: 'POST',
+        body: { username: currentSession.username, password: pw, avatar: dataUri }
+      });
+      renderAvatar(res.avatar);
+      el.avatarHint.textContent = 'Kaydedildi! Oyunda isminin yaninda gorunecek.';
+    } catch (e) {
+      el.avatarHint.textContent = 'Yuklenemedi: ' + e.message;
+    }
+  }
+
+  async function removeAvatar() {
+    if (!currentSession || !currentSession.username) return;
+    var pw = prompt(currentSession.username + ' icin sifreni gir:');
+    if (!pw) return;
+    try {
+      await api('/avatar', {
+        method: 'POST',
+        body: { username: currentSession.username, password: pw, avatar: null }
+      });
+      renderAvatar(null);
+      el.avatarHint.textContent = 'Fotograf kaldirildi.';
+    } catch (e) {
+      el.avatarHint.textContent = 'Kaldirilamadi: ' + e.message;
+    }
+  }
+
   async function refreshProfile() {
     if (!currentSession || !currentSession.username) {
       el.authBox.hidden = false;
@@ -412,6 +526,7 @@
       el.cookieBadge.hidden = true;
       el.topSessionPill.hidden = true;
       el.boardLink.href = './leaderboard.html';
+      renderAvatar(null);
       return;
     }
 
@@ -422,6 +537,7 @@
     el.topSessionName.textContent = currentSession.username;
     el.pUsername.textContent = currentSession.username;
     el.pPoints.textContent = currentSession.points != null ? currentSession.points : '…';
+    renderAvatar(null);
     el.boardLink.href = './leaderboard.html?user=' + encodeURIComponent(currentSession.username);
 
     try {
@@ -435,6 +551,7 @@
       el.pUsername.textContent = prof.username;
       el.pPoints.textContent = prof.points;
       el.pSongs.textContent = prof.songs_played || 0;
+      renderAvatar(prof.avatar || null);
       renderDailyAndQuests(prof);
     } catch (e) {
       showProfileMsg('Profil güncellenemedi: ' + e.message, true);
@@ -471,6 +588,14 @@
       el.btnLogin.disabled = el.btnRegister.disabled = false;
     }
   }
+
+  // Profil fotografi
+  el.btnAvatarPick.onclick = function () { el.avatarFile.click(); };
+  el.avatarFile.onchange = function () {
+    if (el.avatarFile.files && el.avatarFile.files[0]) uploadAvatar(el.avatarFile.files[0]);
+    el.avatarFile.value = '';
+  };
+  el.btnAvatarRemove.onclick = function () { removeAvatar(); };
 
   el.btnLogin.onclick = function () { submitAuth('login'); };
   el.btnRegister.onclick = function () { submitAuth('register'); };

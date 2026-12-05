@@ -152,6 +152,7 @@ app.post('/login', authLimit, asyncRoute(async (req, res) => {
     user_id: user.id,
     username: user.username,
     points: Number(user.points || 0),
+    avatar: user.avatar || null,
   });
 }));
 
@@ -260,6 +261,7 @@ app.get('/profile/:id', rateLimit, asyncRoute(async (req, res) => {
     user_id: user.id,
     username: user.username,
     points: Number(user.points || 0),
+    avatar: user.avatar || null,
     songs_played: stats.songs_played || 0,
     best_score: stats.best_score || 0,
     last_played: stats.last_played || null,
@@ -290,6 +292,7 @@ app.get('/profile', rateLimit, asyncRoute(async (req, res) => {
     user_id: user.id,
     username: user.username,
     points: Number(user.points || 0),
+    avatar: user.avatar || null,
     songs_played: stats.songs_played || 0,
     best_score: stats.best_score || 0,
     last_played: stats.last_played || null,
@@ -297,6 +300,51 @@ app.get('/profile', rateLimit, asyncRoute(async (req, res) => {
     quests,
     notifications,
   });
+}));
+
+
+/* ----------------------------- avatar ------------------------------- */
+
+const AVATAR_MAX_BYTES = 300 * 1024;   // 300 KB yeterli (kare, kucuk)
+const AVATAR_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+// Profil fotografi guncelle. Web sitesi yukler, oyun isim yaninda kare gosterir.
+app.post('/avatar', authLimit, asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const username = String(body.username || '').trim();
+  const password = body.password != null ? String(body.password) : null;
+  const avatar = body.avatar != null ? String(body.avatar) : null;
+
+  if (!USERNAME_RE.test(username)) return bad(res, 400, 'username gerekli');
+
+  const user = await db.findUserByUsername(username);
+  if (!user) return bad(res, 404, 'Kullanici bulunamadi');
+
+  // Sifre zorunlu: baskasi senin avatarini degistiremesin
+  if (!password) return bad(res, 400, 'sifre gerekli');
+  const ok = await bcrypt.compare(password, String(user.password || ''));
+  if (!ok) return bad(res, 401, 'Sifre yanlis');
+
+  if (avatar == null) {
+    await db.setAvatar(user.id, null);
+    return res.json({ success: true, avatar: null });
+  }
+
+  if (!AVATAR_RE.test(avatar)) return bad(res, 400, 'Gecersiz resim (png/jpeg/webp base64 olmali)');
+  if (avatar.length > AVATAR_MAX_BYTES * 1.4) return bad(res, 413, 'Resim cok buyuk (en fazla 300 KB)');
+
+  await db.setAvatar(user.id, avatar);
+  res.json({ success: true, avatar });
+}));
+
+// Avatar okuma (oyun ve site kullanir)
+app.get('/avatar', rateLimit, asyncRoute(async (req, res) => {
+  const username = String(req.query.username || '').trim();
+  if (!USERNAME_RE.test(username)) return bad(res, 400, 'username gerekli');
+
+  const user = await db.findUserByUsername(username);
+  if (!user) return bad(res, 404, 'Kullanici bulunamadi');
+  res.json({ success: true, username: user.username, avatar: user.avatar || null });
 }));
 
 // Gunluk giris odulu (streak) alma ucu

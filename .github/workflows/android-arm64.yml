@@ -240,6 +240,8 @@ jobs:
               "main_menu_style_btn_sub",     # ana menudeki tasarim butonu (ceviri anahtari)
               "MioWebView",                  # gercek Android WebView koprusu
               "writeSessionNow",             # otomatik giris (cerez)
+              "Giriş Yapıldı",               # yeni bildirim basligi
+              "Puan: ",                      # bildirimdeki kucuk puan satiri
           ]
 
           blob = bytearray()

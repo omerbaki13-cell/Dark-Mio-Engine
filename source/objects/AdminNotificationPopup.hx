@@ -7,9 +7,20 @@ import openfl.geom.Matrix;
 import openfl.Lib;
 
 /**
- * Ekranin ust ortasinda kayarak acilan admin puan / mesaj bildirimi.
- * OpenFL Sprite olarak FlxG.game icine eklenir; boylece ekran (state)
- * degisse bile bildirim kaybolmaz ve hem masaustu hem mobilde gorunur.
+ * Ekranin ust ortasinda kayarak acilan bildirim (admin puan / mesaj).
+ *
+ * TASARIM (istenen):
+ *   +----------------------------------------------+
+ *   | [avatar]  Giriş Yapıldı                      |
+ *   |  (kare)   Older_Bujo129                      |   <- kullanici adi
+ *   |           Puan: 78                           |   <- 8px daha kucuk
+ *   +----------------------------------------------+
+ *
+ * Baslik duruma gore "Giriş Yapıldı" / "Giriş Yapılmadı" olur; altinda
+ * kullanici adi, onun altinda kucuk puntoyla puan yazar. Baska satir yok.
+ *
+ * Font: vcr-tr.ttf (Turkce tam). Eski surumde vcr.ttf kullanilip harfler
+ * 'g/s/i' ile degistiriliyordu; artik gercek Turkce harfler ciziliyor.
  */
 class AdminNotificationPopup extends Sprite
 {
@@ -17,7 +28,7 @@ class AdminNotificationPopup extends Sprite
 
 	var bitmaps:Array<BitmapData> = [];
 	var lastScale:Float = 1;
-	var boxW:Float = 520;
+	var boxW:Float = 460;
 	var boxH:Float = 116;
 	var intendedY:Float = 18;
 	var lerpTime:Float = 0;
@@ -25,15 +36,30 @@ class AdminNotificationPopup extends Sprite
 	var timePassed:Float = -1;
 	var holdSeconds:Float = 5.5;
 
-	public function new(headerText:String, detailLine:String, messageLine:String = null, accentColor:Int = 0xFFFFD34D, ?onFinish:Void->Void)
+	/** Avatar kenari (kare). */
+	inline static var AVATAR:Float = 56;
+
+	/**
+	 * @param headerText  "Giriş Yapıldı" / "Giriş Yapılmadı"
+	 * @param detailLine  kullanici adi (alt satir kucuk: "Puan: N")
+	 * @param messageLine kullanilmiyor (eski cagrilarla uyumluluk)
+	 * @param accentColor sol serit rengi
+	 * @param avatarData  avatar BitmapData (null ise harf rozeti cizilir)
+	 */
+	public function new(headerText:String, detailLine:String, messageLine:String = null, accentColor:Int = 0xFFFFD34D,
+			?onFinish:Void->Void, ?avatarData:BitmapData = null)
 	{
 		super();
 		this.onFinish = onFinish;
 
-		var hasMessage:Bool = (messageLine != null && messageLine.trim().length > 0);
-		boxH = hasMessage ? 132 : 98;
+		var header:String = (headerText != null) ? headerText : '';
+		var name:String = (detailLine != null) ? detailLine : '';
+		var pointsLine:String = (messageLine != null) ? messageLine.trim() : '';
 
-		// Kart arka plani + renkli sol / ust serit
+		// Puan satiri yoksa kullanici adi biraz daha asagi ortalanir
+		var hasPoints:Bool = (pointsLine.length > 0);
+
+		// Kart arka plani + renkli sol serit
 		graphics.lineStyle(2, accentColor, 0.9);
 		graphics.beginFill(0x1B122A, 0.96);
 		graphics.drawRoundRect(0, 0, boxW, boxH, 16, 16);
@@ -44,27 +70,34 @@ class AdminNotificationPopup extends Sprite
 		graphics.drawRoundRect(0, 0, 8, boxH, 8, 8);
 		graphics.endFill();
 
-		// Baslik (orn. "ADMIN GONDERDI" / "ADMIN BILDIRIMI")
-		var titleFlx:FlxText = new FlxText(0, 0, Std.int(boxW - 36), sanitizeFontText(headerText), 18);
-		titleFlx.setFormat(Paths.font("vcr.ttf"), 18, accentColor, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		drawTextAt(titleFlx, 22, 14);
+		// --- Avatar (kare) ---
+		var avX:Float = 26;
+		var avY:Float = (boxH - AVATAR) * 0.5;
+		drawAvatar(avatarData, avX, avY, name);
+
+		// --- Metinler ---
+		var textX:Float = avX + AVATAR + 18;
+		var textW:Float = boxW - textX - 18;
+
+		// Baslik
+		var titleFlx:FlxText = new FlxText(0, 0, Std.int(textW), header, 19);
+		titleFlx.setFormat(Paths.font("vcr-tr.ttf"), 19, accentColor, LEFT);
+		drawTextAt(titleFlx, textX, 20);
 		disposeFlxText(titleFlx);
 
-		// Ana satir (orn. "+50 Puan" veya mesaj)
-		var mainFlx:FlxText = new FlxText(0, 0, Std.int(boxW - 36), sanitizeFontText(detailLine), 22);
-		mainFlx.setFormat(Paths.font("vcr.ttf"), 22, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		drawTextAt(mainFlx, 22, 42);
-		disposeFlxText(mainFlx);
+		// Kullanici adi
+		var nameFlx:FlxText = new FlxText(0, 0, Std.int(textW), name, 21);
+		nameFlx.setFormat(Paths.font("vcr-tr.ttf"), 21, FlxColor.WHITE, LEFT);
+		drawTextAt(nameFlx, textX, hasPoints ? 47 : 54);
+		disposeFlxText(nameFlx);
 
-		// Mesaj satiri varsa ekle
-		if (hasMessage)
+		// Puan (8 punto daha kucuk: 13)
+		if(hasPoints)
 		{
-			var cleanMsg:String = messageLine.trim();
-			if (cleanMsg.length > 95) cleanMsg = cleanMsg.substr(0, 92) + "...";
-			var msgFlx:FlxText = new FlxText(0, 0, Std.int(boxW - 36), sanitizeFontText("Mesaj: " + cleanMsg), 17);
-			msgFlx.setFormat(Paths.font("vcr.ttf"), 17, 0xFFE2D8FF, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-			drawTextAt(msgFlx, 22, 76);
-			disposeFlxText(msgFlx);
+			var pFlx:FlxText = new FlxText(0, 0, Std.int(textW), pointsLine, 13);
+			pFlx.setFormat(Paths.font("vcr-tr.ttf"), 13, 0xFFE2D8FF, LEFT);
+			drawTextAt(pFlx, textX, 78);
+			disposeFlxText(pFlx);
 		}
 
 		FlxG.stage.addEventListener(Event.RESIZE, onResize);
@@ -81,18 +114,61 @@ class AdminNotificationPopup extends Sprite
 		this.y = -(boxH + 20) * lastScale;
 	}
 
-	/** vcr.ttf icinde olmayan Turkce harfleri okunakli karsiliklarina cevirir. */
+	/** Avatar yoksa bas harfli kare rozet cizer. */
+	function drawAvatar(data:BitmapData, ax:Float, ay:Float, name:String):Void
+	{
+		if (data != null && data.width > 0 && data.height > 0)
+		{
+			// Kareye kirp: kisa kenari baz al, ortala
+			var side:Int = Std.int(Math.min(data.width, data.height));
+			var sx:Int = Std.int((data.width - side) * 0.5);
+			var sy:Int = Std.int((data.height - side) * 0.5);
+
+			var square:BitmapData = new BitmapData(Std.int(AVATAR), Std.int(AVATAR), true, 0x00000000);
+			var m:Matrix = new Matrix();
+			m.scale(AVATAR / side, AVATAR / side);
+			m.translate(-sx * (AVATAR / side), -sy * (AVATAR / side));
+			// Hedef konuma tasi
+			m.translate(ax, ay);
+			square.draw(data, m, null, null, null, true);
+
+			bitmaps.push(square);
+			graphics.beginBitmapFill(square, new Matrix(), false, false);
+			graphics.drawRect(ax, ay, AVATAR, AVATAR);
+			graphics.endFill();
+
+			// Cerceve
+			graphics.lineStyle(2, 0xFF7850C8, 1);
+			graphics.drawRect(ax, ay, AVATAR, AVATAR);
+			graphics.lineStyle();
+			return;
+		}
+
+		// Rozet: bas harf(ler)
+		graphics.beginFill(0xFF2A1C44, 1);
+		graphics.drawRect(ax, ay, AVATAR, AVATAR);
+		graphics.endFill();
+		graphics.lineStyle(2, 0xFF7850C8, 1);
+		graphics.drawRect(ax, ay, AVATAR, AVATAR);
+		graphics.lineStyle();
+
+		var initial:String = (name != null && name.length > 0) ? name.substr(0, 1).toUpperCase() : '?';
+		var initFlx:FlxText = new FlxText(0, 0, Std.int(AVATAR), initial, 30);
+		initFlx.setFormat(Paths.font("vcr-tr.ttf"), 30, 0xFFFFD34D, CENTER);
+		initFlx.updateHitbox();
+		var ix:Float = ax + (AVATAR - initFlx.width) * 0.5;
+		var iy:Float = ay + (AVATAR - initFlx.height) * 0.5;
+		drawTextAt(initFlx, ix, iy);
+		disposeFlxText(initFlx);
+	}
+
+	/**
+	 * Eski cagrilarla uyumluluk icin duruyor. Artik donusum YAPMIYOR:
+	 * vcr-tr.ttf Turkce karakterleri gercekten iceriyor.
+	 */
 	public static function sanitizeFontText(s:String):String
 	{
-		if (s == null) return "";
-		var out:String = s;
-		out = StringTools.replace(out, "ğ", "g");
-		out = StringTools.replace(out, "Ğ", "G");
-		out = StringTools.replace(out, "ı", "i");
-		out = StringTools.replace(out, "İ", "I");
-		out = StringTools.replace(out, "ş", "s");
-		out = StringTools.replace(out, "Ş", "S");
-		return out;
+		return (s == null) ? "" : s;
 	}
 
 	function drawTextAt(text:FlxText, textX:Float, textY:Float):Void

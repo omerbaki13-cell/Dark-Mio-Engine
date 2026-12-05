@@ -373,6 +373,9 @@ class MioWebSubState extends MusicBeatSubstate
 				{
 					profile = res;
 					profileErr = null;
+					// Profil avatar iceriyorsa onbellege al (oyunda isim yaninda kullanilir)
+					if(res.avatar != null && backend.UserSession.username != null)
+						backend.Avatars.load(Std.string(res.avatar), backend.UserSession.username);
 				}
 				else
 				{
