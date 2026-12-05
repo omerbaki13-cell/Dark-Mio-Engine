@@ -34,6 +34,17 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		}
 
 		// options
+		// ANA EKRAN TASARIMI (en ustte: kolay bulunsun)
+		var styleOption:Option = new Option('Ana Ekran Tasarımı:',
+			"Ana ekran hangi tasarımla açılsın?\nOrijinal: klasik Mio menüsü.\nMio Menu: klasik 3 sütunlu tema.",
+			'mainMenuStyle',
+			STRING,
+			['Orijinal', 'Mio Menu'],
+			'Main Menu Style:');
+		addOption(styleOption);
+		styleOption.onChange = onChangeMainMenuStyle;
+		// Ikon/nota gorselleri sadece nota ayarlarinda gorunsun (varsayilan durum korunur)
+
 		var noteSkins:Array<String> = Mods.mergeAllTextsNamed('images/noteSkins/list.txt');
 		if(noteSkins.length > 0)
 		{
@@ -137,14 +148,6 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 		#end
 		
-		var option:Option = new Option('Main Menu Style:',
-			"Which main menu layout do you want?\\nOrijinal: classic Mio menu.\\nMio Menu: classic 3 column theme.",
-			'mainMenuStyle',
-			STRING,
-			['Orijinal', 'Mio Menu']);
-		addOption(option);
-		option.onChange = onChangeMainMenuStyle;
-
 		var option:Option = new Option('Pause Music:',
 			"What song do you prefer for the Pause Screen?",
 			'pauseMusic',

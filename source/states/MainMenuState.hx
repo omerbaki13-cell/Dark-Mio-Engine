@@ -284,7 +284,7 @@ addTouchPad('NONE', 'E');
 		insert(layer++, leftPanel);
 
 		var rightPanel:FlxSprite = new FlxSprite(FlxG.width - shadeWidth, 0).makeGraphic(Std.int(shadeWidth), FlxG.height, 0xFF120C1C);
-		rightPanel.alpha = 0.62;
+		rightPanel.alpha = 0.74;
 		rightPanel.scrollFactor.set();
 		insert(layer++, rightPanel);
 
@@ -353,8 +353,19 @@ addTouchPad('NONE', 'E');
 			mioBaseNames.push(labels[i]);
 		}
 
+		// Sag sutun basligi + aciklamanin arkasina koyu kutu (okunurluk)
+		var rightTitle:FlxText = new FlxText(FlxG.width - shadeWidth + 18, 74, Std.int(shadeWidth - 36), Language.getPhrase('mio_menu_right_title', 'BILGI'), 16);
+		rightTitle.setFormat(Paths.font("pixel-latin.ttf"), 16, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		rightTitle.scrollFactor.set();
+		add(rightTitle);
+
+		mioDescBox = new FlxSprite(FlxG.width - shadeWidth + 10, 0).makeGraphic(Std.int(shadeWidth - 20), 190, 0xFF120C1C);
+		mioDescBox.alpha = 0.72;
+		mioDescBox.scrollFactor.set();
+		add(mioDescBox);
+
 		// Sag sutun: secili ogenin aciklamasi
-		mioDescText = new FlxText(FlxG.width - shadeWidth + 18, 0, Std.int(shadeWidth - 36), '', 20);
+		mioDescText = new FlxText(FlxG.width - shadeWidth + 18, 0, Std.int(shadeWidth - 36), '', 22);
 		mioDescText.setFormat(Paths.font("pixel-latin.ttf"), 20, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		mioDescText.scrollFactor.set();
 		add(mioDescText);
@@ -373,6 +384,10 @@ addTouchPad('NONE', 'E');
 	function refreshMioMenu(sound:Bool = false)
 	{
 		if(mioItems == null || mioItems.length == 0) return;
+
+		// Sağ sütun açıklaması ve arka planı her zaman önde dursun
+		if(mioDescBox != null) remove(mioDescBox, false);
+		if(mioDescText != null) remove(mioDescText, false);
 
 		for (i in 0...mioItems.length)
 		{
@@ -398,11 +413,21 @@ addTouchPad('NONE', 'E');
 			item.updateHitbox();
 		}
 
+		if(mioDescBox != null) add(mioDescBox);
+		if(mioDescText != null) add(mioDescText);
+
 		if(mioDescText != null && mioDescList != null && mioSelected < mioDescList.length)
 		{
 			mioDescText.text = mioDescList[mioSelected];
+			mioDescText.setFormat(Paths.font("pixel-latin.ttf"), 22, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 			mioDescText.screenCenter(Y);
-			mioDescText.y -= 20;
+			mioDescText.y -= 30;
+
+			if(mioDescBox != null)
+			{
+				mioDescBox.y = mioDescText.y - 24;
+				mioDescBox.x = FlxG.width - (FlxG.width / 3) + 10;
+			}
 		}
 
 		if(sound) FlxG.sound.play(Paths.sound('scrollMenu'));
