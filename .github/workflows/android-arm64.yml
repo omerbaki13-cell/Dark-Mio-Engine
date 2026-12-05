@@ -123,6 +123,10 @@ jobs:
             # oluşur. Yani .so taze mi diye bakıp ayırt ediyoruz:
             #   .so taze  -> Haxe derlemesi başarılı, sadece manifest yaması gerek
             #   .so yok/eski -> gerçek derleme hatası, ASLA devam etme
+            echo "--- tum libApplication.so adaylari (mtime) ---"
+            find export/release/android -name '*.so' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -10 || echo "(hic .so yok)"
+            echo "--- build baslangici: $START ---"
+
             SO=$(find export/release/android -name 'libApplication.so' -newermt "@$START" 2>/dev/null | head -1)
 
             if [ -n "$SO" ] && [ -f "$SO" ]; then
@@ -143,7 +147,7 @@ jobs:
           exit "$RC"
 
       - name: Derleme hatalarını yayınla
-        if: steps.apkbuild.outcome == 'failure'
+        if: failure()
         run: |
           # Tek bir annotation cok satirli olabilir (satirlar %0A ile kodlanir).
           emit() {
