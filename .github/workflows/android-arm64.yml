@@ -31,16 +31,20 @@ jobs:
             ~/.lime
           key: haxelib-android-arm64-v4
 
-      - name: C++ ve Gradle önbelleği
+      # ÖNEMLİ: 'export' klasörü ARTIK önbelleğe alınmıyor.
+      # Eski export geri yüklendiğinde hxcpp yeniden derleme yapmıyor ve
+      # workflow "başarılı" görünürken ESKİ APK yayınlanıyordu (Ana Ekran
+      # Tasarımı ayarı bu yüzden hiç görünmüyordu). Sadece gradle indirmeleri
+      # önbellekte kalsın.
+      - name: Gradle önbelleği
         uses: actions/cache@v4
         with:
           path: |
-            export
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: build-cache-arm64-${{ hashFiles('source/**', 'Project.xml') }}
+          key: gradle-arm64-${{ hashFiles('Project.xml') }}
           restore-keys: |
-            build-cache-arm64-
+            gradle-arm64-
 
       - name: Haxe kütüphaneleri
         if: steps.cache-haxelib.outputs.cache-hit != 'true'
@@ -86,13 +90,36 @@ jobs:
           # Lime rebuild komutuna -Dvorbis-pic ekle
           haxelib run lime rebuild android -arm64 -Dvorbis-pic
 
+      - name: Derleme damgası (hangi APK olduğu görünsün)
+        run: |
+          STAMP="$(date -u +%Y%m%d-%H%M)"
+          echo "BUILD_STAMP=$STAMP" >> $GITHUB_ENV
+          sed -i -E "s|version=\"[^\"]*\" company|version=\"0.1.0-mio-$STAMP\" company|" Project.xml
+          grep -o 'version="[^"]*"' Project.xml | head -1
+
       - name: APK derle
         env:
           HXCPP_COMPILE_CACHE: /home/runner/.hxcpp_cache
         run: |
-          set -x
+          set -euo pipefail
           haxelib setup ~/haxelib
-          haxelib run lime build android -arm64 -release -DHXCPP_ARM64 || (sed -i 's|if="lime &ge; 8.2.0"||g' export/release/android/bin/app/src/main/AndroidManifest.xml && cd export/release/android/bin && chmod +x gradlew && ./gradlew assembleRelease)
+          # Eski APK / eski gradle çıktısı kalırsa yanlışlıkla "başarılı" görünüp
+          # eski APK'yı yayınlıyordu. Önce temizle.
+          rm -rf export/release/android/bin/app/build/outputs
+          rm -rf export/release/android/obj
+          haxelib run lime build android -arm64 -release -DHXCPP_ARM64
+
+      - name: Derleme doğrulaması (yeni kod gerçekten derlendi mi?)
+        run: |
+          set -euo pipefail
+          echo "--- obj içinde aranan sınıflar:"
+          find export/release/android -name "MioWebSubState*" | head -5
+          find export/release/android -name "VisualsSettingsSubState*" | head -5
+          test -n "$(find export/release/android -name 'MioWebSubState*' | head -1)" || {
+            echo "::error::MioWebSubState derlenmemiş! (cache/eski export sorunu)"; exit 1; }
+          APK=$(find export/release/android/bin -name "*.apk" | head -1)
+          echo "APK: $APK"
+          test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -103,6 +130,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           APK=$(find export -name "*.apk" | head -1)
+          test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
           gh release delete arm64-latest --cleanup-tag -y || true
-          gh release create arm64-latest "$APK" --title "arm64 build" --notes "arm64 only"
+          gh release create arm64-latest "$APK" \
+            --title "arm64 build $BUILD_STAMP" \
+            --notes "arm64 only · build $BUILD_STAMP · Mio Menu + oyun içi MW portalı dahil"

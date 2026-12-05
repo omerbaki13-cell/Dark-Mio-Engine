@@ -177,6 +177,13 @@ return false;
 		fnfVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(fnfVer);
 
+		// Derleme damgasi: hangi APK'nin kurulu oldugu buradan gorunur
+		var buildStamp:FlxText = new FlxText(12, FlxG.height - 64, 0,
+			"Mio Build: " + Std.string(Application.current.meta.get('version')), 12);
+		buildStamp.scrollFactor.set();
+		buildStamp.setFormat(Paths.font("vcr.ttf"), 14, 0xFFFFD34D, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(buildStamp);
+
 		#if ACHIEVEMENTS_ALLOWED
 		// Unlocks "Freaky on a Friday Night" achievement if it's a Friday and between 18:00 PM and 23:59 PM
 		var leDate = Date.now();
@@ -495,6 +502,10 @@ addTouchPad('NONE', 'E');
 	/** MW butonu: Mio Web (HTML) portalini oyunun ICINDEN acar. */
 	function openMioWeb()
 	{
+		// Ekran degisimi / substate kapanmasi kilidi birakmadiysa temizle:
+		// aksi halde MW butonu ikinci kez calismiyor gibi gorunuyordu.
+		if(webOpen && !substates.MioWebSubState.online)
+			webOpen = false;
 		if(webOpen) return;
 		webOpen = true;
 		inputLock = 0.35;

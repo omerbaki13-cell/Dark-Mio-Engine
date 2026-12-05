@@ -43,7 +43,16 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			'Main Menu Style:');
 		addOption(styleOption);
 		styleOption.onChange = onChangeMainMenuStyle;
-		// Ikon/nota gorselleri sadece nota ayarlarinda gorunsun (varsayilan durum korunur)
+
+		// MW butonu: gercek web sayfasi oyunun icinde gorunsun
+		var webOption:Option = new Option('MW Web Sayfası:',
+			"MW butonu Mio Web sayfasını oyunun içinde açar.\nKapalıysa yalnızca oyun içi özet ekranı gösterilir.",
+			'webPortalUrlBar',
+			BOOL,
+			null,
+			'MW In-Game Web Page');
+		addOption(webOption);
+		webOption.onChange = onChangeWebPortal;
 
 		var noteSkins:Array<String> = Mods.mergeAllTextsNamed('images/noteSkins/list.txt');
 		if(noteSkins.length > 0)
@@ -216,6 +225,12 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 	}
 
 	var changedMusic:Bool = false;
+	function onChangeWebPortal()
+	{
+		// Ac/kapat: kisa bir tus sesi geri bildirimi
+		FlxG.sound.play(Paths.sound(ClientPrefs.data.webPortalUrlBar ? 'confirmMenu' : 'cancelMenu'));
+	}
+
 	function onChangeMainMenuStyle()
 	{
 		// Sol/sag ile degistirince kisa bir onay sesi (tus sesi geri bildirimi)
