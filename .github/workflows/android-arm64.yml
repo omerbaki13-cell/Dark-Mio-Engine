@@ -203,6 +203,7 @@ jobs:
           ]
 
           blob = bytearray()
+          assets = []
           with zipfile.ZipFile(apk) as z:
               for info in z.infolist():
                   if info.filename.endswith(".so"):
@@ -210,11 +211,22 @@ jobs:
                           blob += z.read(info)
                       except Exception:
                           pass
+                  # fontlar APK icinde assets/ altinda paketlenir
+                  if info.filename.startswith("assets/") or ".ttf" in info.filename.lower():
+                      assets.append(info.filename)
 
           print(f"okunan .so verisi: {len(blob) / 1e6:.1f} MB")
+          print(f"APK icindeki font dosyalari: {[a for a in assets if a.endswith('.ttf')]}")
           if not blob:
               print("::error::APK içinde .so bulunamadı")
               sys.exit(1)
+
+          # Yeni Turkce font gercekten paketlenmis mi?
+          ttf = [a for a in assets if a.lower().endswith("vcr-tr.ttf")]
+          if not ttf:
+              print("::error::vcr-tr.ttf APK içinde YOK - font paketlenmemiş!")
+          else:
+              print(f"::notice::vcr-tr.ttf paketlenmis: {ttf[0]}")
 
           flat = bytes(b for b in blob if b != 0)  # UTF-16 -> ASCII görünümü
 
