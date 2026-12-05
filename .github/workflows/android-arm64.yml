@@ -118,7 +118,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          APK=$(find export/release/android/bin -name "*.apk" | head -1)
+          APK=$(find export/release/android/bin -name "*.apk" -newermt '-90 minutes' | head -1)
+          test -n "$APK" || APK=$(find export/release/android/bin -name "*.apk" | head -1)
+          echo "APK=$APK" >> $GITHUB_ENV
           echo "APK: $APK"
           test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
 
@@ -130,36 +132,70 @@ jobs:
             exit 1
           fi
 
-          # 2) Yeni kaynak gerçekten derlenmiş mi? (imza metinleri .so içinde olmalı)
-          SO=$(find export/release/android/bin -name "libApplicationMain.so" | head -1)
-          echo "SO: $SO"
-          test -n "$SO" || { echo "::error::libApplicationMain.so bulunamadı"; exit 1; }
+          # 2) APK içinde bu derlemenin izleri var mı?
+          #    Haxe metinleri .so içine UTF-16LE yazılıyor ve STB_GNU_UNIQUE
+          #    sembollerinden dolayı araya \0 giriyor; bu yüzden UTF-16
+          #    baytlarını \0'ları atarak arıyoruz.
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
 
-          for MARKER in "mio_web_html_loading" "Mio Build: " "main_menu_style_btn"; do
-            if grep -aq "$MARKER" "$SO"; then
-              echo "OK: '$MARKER' derlenmiş"
-            else
-              echo "::error::'$MARKER' .so içinde yok - yeni kod derlenmemiş (eski export/cache)"
-              exit 1
-            fi
-          done
+          apk = sys.argv[1]
+          markers = [
+              "mio_web_html_loading",
+              "main_menu_style_btn",
+              "Mio Build: ",
+              "Ana Ekran Tasarımı",
+              "Orijinal: klasik Mio menüsü",  # Ana Ekran Tasarımı açıklaması
+          ]
 
-          # 3) Ana ekran tasarımı ayarı gerçekten kodda mı?
-          grep -aq "Ana Ekran Tasar" "$SO" || { echo "::error::Ana Ekran Tasarımı ayarı .so içinde yok"; exit 1; }
-          echo "Ana Ekran Tasarımı ayarı doğrulandı."
+          blob = bytearray()
+          with zipfile.ZipFile(apk) as z:
+              for info in z.infolist():
+                  if info.filename.endswith(".so"):
+                      try:
+                          blob += z.read(info)
+                      except Exception:
+                          pass
+
+          print(f"okunan .so verisi: {len(blob) / 1e6:.1f} MB")
+          if not blob:
+              print("::error::APK içinde .so bulunamadı")
+              sys.exit(1)
+
+          flat = bytes(b for b in blob if b != 0)  # UTF-16 -> ASCII görünümü
+
+          def present(marker):
+              return (marker.encode("utf-8") in blob
+                      or marker.encode("utf-16-le") in blob
+                      or marker.encode("ascii", "ignore") in flat)
+
+          missing = []
+          for m in markers:
+              found = present(m)
+              print(("OK    " if found else "EKSİK ") + m)
+              if not found:
+                  missing.append(m)
+
+          if missing:
+              print("::error::Şu metinler APK içinde yok - yeni kod derlenmemiş: " + ", ".join(missing))
+              sys.exit(1)
+
+          print("Doğrulama tamam: bu APK yeni kodu içeriyor.")
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
           name: Mio-Engine-apk
-          path: export/release/android/bin/app/build/outputs/apk/**/*.apk
+          path: ${{ env.APK }}
 
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          APK=$(find export -name "*.apk" | head -1)
-          test -n "$APK" || { echo "::error::APK bulunamadı"; exit 1; }
+          # Doğrulama adımından geçen dosyanın TA KENDİSİ yayınlanır
+          APK="$APK"
+          test -f "$APK" || { echo "::error::Doğrulanmış APK bulunamadı: $APK"; exit 1; }
           gh release delete arm64-latest --cleanup-tag -y || true
           gh release create arm64-latest "$APK" \
             --title "arm64 build $BUILD_STAMP" \
