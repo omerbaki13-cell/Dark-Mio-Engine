@@ -188,6 +188,20 @@ jobs:
           path: /tmp/build.log
           if-no-files-found: ignore
 
+      - name: Lime hata satirlari (her zaman)
+        if: always()
+        run: |
+          emit() {
+            printf '::error title=%s::%s\n' "$1" "$(printf '%s' "$2" | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-60000)"
+          }
+          if [ -f /tmp/build.log ]; then
+            ERRS=$(grep -n -E "ERROR |error:|Error:|Unknown identifier|Type not found|Too many arguments|has no field|cannot|Failed|FAILED" /tmp/build.log | grep -v "src/" | head -20)
+            [ -z "$ERRS" ] && ERRS="(lime/haxe hatasi bulunamadi)"
+            emit "haxe/lime hatalari" "$ERRS"
+          else
+            emit "build.log" "yok"
+          fi
+
       - name: Derleme doğrulaması (yeni APK mı, yeni kod içinde mi?)
         run: |
           set -euo pipefail
