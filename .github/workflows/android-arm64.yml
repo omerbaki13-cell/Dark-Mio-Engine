@@ -87,7 +87,8 @@ jobs:
           cd ~/haxelib/linc_luajit/git && ./build.sh android arm64 || true
           if [ -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ]; then cp -f ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-64.a ~/haxelib/linc_luajit/git/lib/lua/lib/Android/libluajit-v7.a; fi
           # Tüm haxelib XML şablonlarındaki geçersiz if="lime &ge; 8.2.0" ifadesini temizle
-          find ~/haxelib -type f -name "*.xml" -exec sed -i 's|if="lime &ge; 8.2.0"||g' {} + || true
+          find ~/haxelib -type f -name "*.xml" -exec sed -i -E "s/if=[\"']lime[^\"']*[\"']//g" {} + || true
+          find ~/.lime -type f -name "*.xml" -exec sed -i -E "s/if=[\"']lime[^\"']*[\"']//g" {} + 2>/dev/null || true
           # Lime rebuild komutuna -Dvorbis-pic ekle
           haxelib run lime rebuild android -arm64 -Dvorbis-pic || true
 
@@ -159,6 +160,16 @@ jobs:
           emit "derleme hatalari" "$ERRS"
 
           emit "log kuyrugu" "$(tail -30 /tmp/build.log)"
+
+          MAN=export/release/android/bin/app/src/main/AndroidManifest.xml
+          if [ -f "$MAN" ]; then
+            emit "manifest dogrulama" "$(xmllint --noout "$MAN" 2>&1 || echo 'xmllint yok')"
+            emit "manifest icerigi" "$(cat "$MAN")"
+          else
+            emit "manifest" "(dosya yok: $MAN)"
+          fi
+
+          emit "lime xml sablonlari" "$(grep -rn 'lime &ge\|lime &gt;\|if=' ~/haxelib --include=*.xml 2>/dev/null | head -10 || echo yok)"
 
           echo "::error::lime build basarisiz"
 
