@@ -44,6 +44,8 @@ NULLCMP = re.compile(r'\b(\w+)\s*(?:==|!=)\s*null')
 
 TRY_RETURN = re.compile(r'\btry\s+return\b')
 TRY_CATCH_SEMI = re.compile(r'\btry\b[^;{}\n]*\bcatch\s*\([^)]*\)\s*\{\s*\}\s*;')
+# try EXPR; catch(...)  -> Haxe 'Expected }' hatasi
+TRY_STMT_CATCH = re.compile(r'\btry\s+[^;{}\n]+;\s*catch\b')
 
 
 def check_try_forms(lines):
@@ -54,6 +56,8 @@ def check_try_forms(lines):
             out.append((i, "'try return' gecersiz - blok kullan"))
         if TRY_CATCH_SEMI.search(line):
             out.append((i, "'catch {};' sonda noktali virgul gecersiz"))
+        if TRY_STMT_CATCH.search(line):
+            out.append((i, "'try EXPR; catch' gecersiz - try blogu kullan"))
     return out
 
 

@@ -152,13 +152,28 @@ class MioWebView
 			return false;
 		}
 
-		try _create(ctx); catch(e:Dynamic) { trace('create: ' + e); return false; }
+		try
+		{
+			_create(ctx);
+		}
+		catch(e:Dynamic)
+		{
+			trace('create: ' + e);
+			return false;
+		}
 
 		// Otomatik giriş: hesap açıksa çerezi sayfa yüklenmeden yaz
 		pushSession();
 
-		try _show(url != null ? url : SITE + '/');
-		catch(e:Dynamic) { trace('show: ' + e); return false; }
+		try
+		{
+			_show(url != null ? url : SITE + '/');
+		}
+		catch(e:Dynamic)
+		{
+			trace('show: ' + e);
+			return false;
+		}
 		return true;
 		#else
 		return false;
