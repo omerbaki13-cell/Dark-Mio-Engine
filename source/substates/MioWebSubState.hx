@@ -1623,9 +1623,9 @@ class MioWebSubState extends MusicBeatSubstate
 			//  - Java tarafi WebView'i gizlerse (site ici KAPAT vb.)
 			var backPressed:Bool = false;
 			#if android
-			backPressed = FlxG.android.justPressed(FlxG.android.BACK);
+			backPressed = FlxG.android.justReleased.BACK;
 			#end
-			var uiBack:Bool = (controls != null && controls.BACK);
+			var uiBack:Bool = controls.BACK;
 			if(backPressed || uiBack || !MioWebView.visible())
 			{
 				// Once WebView'i kapat, sonra substate'i
