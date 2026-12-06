@@ -205,10 +205,8 @@ class AdminNotifications
 			showPopupFor(nextItem);
 		}
 
-		// 2b) KALICI BANNER: giriste  acik ve ekranda kutu yoksa geri getir.
-		// (Ana menu yeniden kuruldugunda, ekran degisiminde vb. kalici kalsin.)
-		if (_activePopup == null && FlxG.game != null && backend.UserSession.isLoggedIn)
-			showPersistentBanner();
+		// 2b) KALICI BANNER: SADECE ana menude. Baska ekranlarda kaldirilir.
+		if (FlxG.game != null) syncPersistentBanner();
 
 		// 3) Zamani geldiyse arka planda yeni bildirimleri sorgula
 		startPollIfNeeded();
@@ -518,6 +516,37 @@ class AdminNotifications
 				if (q != null && q.id != null && Std.int(q.id) == nid) return;
 		}
 		_displayQueue.push(item);
+	}
+
+	/**
+	 * Kalici banner SADECE ana menude gorunsun.
+	 *
+	 * Banner FlxG.game'e ekleniyor, yani her ekranin USTUNDE ciziliyordu;
+	 * kullanici sarki seciminde de gordu ("sadece ana ekranda gozukcek").
+	 * Her karede cagrilir: ana menu degilse kaldirilir, ana menudeyse geri
+	 * getirilir.
+	 */
+	public static function syncPersistentBanner():Void
+	{
+		var onMainMenu:Bool = false;
+		try
+		{
+			onMainMenu = Std.isOfType(FlxG.state, states.MainMenuState);
+		}
+		catch (e:Dynamic) { onMainMenu = false; }
+
+		if (onMainMenu)
+		{
+			if (_activePopup == null && backend.UserSession.isLoggedIn)
+				showPersistentBanner();
+		}
+		else if (_activePopup != null)
+		{
+			// Ana menu disinda: kalici banneri kaldir (diger bildirimler kalabilir)
+			var p = _activePopup;
+			_activePopup = null;
+			try p.destroy(); catch (e:Dynamic) {}
+		}
 	}
 
 	/**
