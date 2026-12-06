@@ -316,6 +316,12 @@ jobs:
               "Giriş Yapıldı",               # yeni bildirim basligi
               "Puan: ",                      # bildirimdeki kucuk puan satiri
               "sidebar_layout_v3",           # sol buton yerlesimi (menu ortalama)
+              "120 Notada 1 Miss Silme",     # Gameplay Changers anahtari
+              "miss120Tick",                 # 120 nota pencere mantigi
+              "BOTA KARŞI OYNA",             # online menu karti
+              "ODA KUR",                     # arkadas odasi butonu
+              "imkansiz",                    # bot zorlugu
+              "KODA KATIL",                  # oda kodu ile katilma
           ]
 
           blob = bytearray()
