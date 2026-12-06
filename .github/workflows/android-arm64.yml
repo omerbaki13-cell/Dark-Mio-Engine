@@ -317,8 +317,8 @@ jobs:
               "Puan: ",                      # bildirimdeki kucuk puan satiri
               "sidebar_layout_v3",           # sol buton yerlesimi (menu ortalama)
               "120 Notada 1 Miss Silme",     # Gameplay Changers anahtari
-              "miss120Tick",                 # 120 nota pencere mantigi
-              "BOTA KARŞI OYNA",             # online menu karti
+              "120 NOTA KUSURSUZ",          # pencere basina +2 puan mesaji
+              "Bot Zorluğu Seç",            # online: bot ekrani basligi
               "ODA KUR",                     # arkadas odasi butonu
               "imkansiz",                    # bot zorlugu
               "odaya katılınamadı",          # oda kodu ile katilma hatasi
@@ -583,6 +583,62 @@ jobs:
                       or marker.encode("ascii", "ignore") in flat)
 
           missing = []
+          # ------------------------------------------------------------------
+          # MARKER'LAR GERCEK STRING MI?
+          # Derleyici yorumlari eler. Bir marker yalnizca YORUMDA geciyorsa
+          # APK'da asla bulunmaz ve dogrulama yanlis pozitif verir.
+          # Burada kaynak dosyalarindaki string literal'ler ayiklanip
+          # marker'in gercekten bir string icinde oldugu kanitlanir.
+          # ------------------------------------------------------------------
+          import os as _os
+
+          def _string_literals(src):
+              out = []
+              i = 0
+              n = len(src)
+              while i < n:
+                  c = src[i]
+                  if c == '/' and i + 1 < n and src[i + 1] == '/':
+                      j = src.find('\n', i)
+                      i = n if j < 0 else j + 1
+                  elif c == '/' and i + 1 < n and src[i + 1] == '*':
+                      j = src.find('*/', i + 2)
+                      i = n if j < 0 else j + 2
+                  elif c == '"' or c == "'":
+                      q = c
+                      j = i + 1
+                      buf = []
+                      while j < n:
+                          if src[j] == '\\':
+                              buf.append(src[j:j + 2])
+                              j += 2
+                              continue
+                          if src[j] == q:
+                              break
+                          buf.append(src[j])
+                          j += 1
+                      out.append(''.join(buf))
+                      i = j + 1
+                  else:
+                      i += 1
+              return '\n'.join(out)
+
+          _blob = []
+          for _root, _dirs, _fs in _os.walk("source"):
+              for _f in _fs:
+                  if _f.endswith(".hx"):
+                      try:
+                          _blob.append(_string_literals(open(_os.path.join(_root, _f), encoding="utf-8").read()))
+                      except Exception:
+                          pass
+          _blob = '\n'.join(_blob)
+
+          _weak = [mk for mk in markers if mk not in _blob]
+          if _weak:
+              print("::error::Bu marker'lar yorumda/olü kodda (derleyici eler, APK'da bulunamaz): " + ", ".join(_weak))
+              sys.exit(1)
+          print(f"Marker kaynagi dogrulandi: {len(markers)}/{len(markers)} gercek string")
+
           for m in markers:
               found = present(m)
               # ::notice:: eklendi: CI anotasyonlarinda gorunsun. Eskiden sadece

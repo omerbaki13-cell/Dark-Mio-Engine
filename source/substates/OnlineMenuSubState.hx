@@ -263,7 +263,7 @@ class OnlineMenuSubState extends MusicBeatSubstate
 				diffCards[i].color = on ? OK : GOLD;
 				diffTxts[i].color = on ? FlxColor.WHITE : GOLD;
 			}
-			sub.text = 'BOT ZORLUĞU SEÇ';
+			sub.text = 'Bot Zorluğu Seç  •  Kolay / İyi / Zor / İmkansız';
 		}
 		else if(s == 2)
 		{
