@@ -1,5 +1,6 @@
 package substates;
 
+import flixel.FlxObject;
 import backend.Matchmaking;
 import backend.BotDuel;
 import backend.ClientPrefs;
