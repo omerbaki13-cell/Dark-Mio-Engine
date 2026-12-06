@@ -53,6 +53,11 @@ class MainMenuState extends MusicBeatState
 	var mwBtnBorder:FlxSprite;
 	var mwBtnText:FlxText;
 	var mwBtnSubText:FlxText;
+	// ONLINE butonu (MW'nin hemen ustunde)
+	var onlineBtnBg:FlxSprite;
+	var onlineBtnBorder:FlxSprite;
+	var onlineBtnText:FlxText;
+	var onlineBtnSubText:FlxText;
 var loginIndicator:FlxText;
 var recordsBtn:FlxText;
 
@@ -259,6 +264,27 @@ mwBtnSubText = new FlxText(122, 292, 118, 'WEB', 15);
 mwBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 mwBtnSubText.scrollFactor.set();
 add(mwBtnSubText);
+
+// Sol orta "ONLINE" butonu - MW'nin hemen USTUNDE.
+// Icinde: Bota Karsi Oyna (Kolay/Iyi/Zor/Imkansiz) + Arkadaslar (oda kodu)
+onlineBtnBorder = new FlxSprite(118, 228).makeGraphic(126, 98, 0xFF66E0FF);
+onlineBtnBorder.scrollFactor.set();
+add(onlineBtnBorder);
+
+onlineBtnBg = new FlxSprite(122, 232).makeGraphic(118, 90, 0xFF1E142D);
+onlineBtnBg.scrollFactor.set();
+add(onlineBtnBg);
+
+onlineBtnText = new FlxText(122, 240, 118, 'ON', 40);
+onlineBtnText.setFormat(Paths.font("vcr-tr.ttf"), 40, 0xFF66E0FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+onlineBtnText.borderSize = 2.5;
+onlineBtnText.scrollFactor.set();
+add(onlineBtnText);
+
+onlineBtnSubText = new FlxText(122, 288, 118, 'ONLINE', 14);
+onlineBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 14, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+onlineBtnSubText.scrollFactor.set();
+add(onlineBtnSubText);
 
 // ---- ANA EKRAN TASARIMI BUTONU KALDIRILDI ----
 // Kullanici: "Mio Menu (yeni yaptigin menu) de ortada olacak" -> menude
@@ -581,6 +607,15 @@ addTouchPad('NONE', 'E');
 		if(mwBtnBg != null) mwBtnBg.setPosition(32, mwY + 4);
 		if(mwBtnText != null) mwBtnText.setPosition(32, mwY + 12);
 		if(mwBtnSubText != null) mwBtnSubText.setPosition(32, mwY + 66);
+
+		// ONLINE butonu MW'nin YANINDA (sagda). UST USTE koymak menunun
+		// son ogeleriyle cakisiyordu: menu 420'ye kadar iniyor, MW ustune
+		// konan buton 334'te basliyordu. Yan yana koyunca cakisma kalmiyor.
+		var onlX:Float = 174;
+		if(onlineBtnBorder != null) onlineBtnBorder.setPosition(onlX, mwY);
+		if(onlineBtnBg != null) onlineBtnBg.setPosition(onlX + 4, mwY + 4);
+		if(onlineBtnText != null) onlineBtnText.setPosition(onlX + 4, mwY + 12);
+		if(onlineBtnSubText != null) onlineBtnSubText.setPosition(onlX + 4, mwY + 66);
 	}
 
 	/** Ayarlari diske yazar (tasarim secimi kalici olsun). */
@@ -722,6 +757,21 @@ addTouchPad('NONE', 'E');
 					FlxG.mouse.visible = false;
 					FlxG.sound.play(Paths.sound('confirmMenu'));
 					MusicBeatState.switchState(new MatchRecordsState());
+					return;
+				}
+			}
+
+			// ONLINE butonu -> Bota Karsi / Arkadaslar menusu
+			if(onlineBtnBorder != null)
+			{
+				var overOn:Bool = FlxG.mouse.overlaps(onlineBtnBorder);
+				onlineBtnBg.color = overOn ? 0xFF342250 : 0xFFFFFFFF;
+				onlineBtnText.color = overOn ? FlxColor.WHITE : 0xFF66E0FF;
+
+				if(isTouched(onlineBtnBorder) || isTouched(onlineBtnBg) || isTouched(onlineBtnText))
+				{
+					FlxG.sound.play(Paths.sound('confirmMenu'));
+					openSubState(new substates.OnlineMenuSubState());
 					return;
 				}
 			}
