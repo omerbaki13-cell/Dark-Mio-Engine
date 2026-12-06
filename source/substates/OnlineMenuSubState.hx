@@ -6,18 +6,26 @@ import backend.ClientPrefs;
 import backend.UserSession;
 
 /**
- * ONLINE MENÜ
+ * ONLINE MENÜ  (v2 - yeniden yazıldı)
  * ------------------------------------------------------------------
- * Ana menüdeki "ONLINE" butonuyla açılır (MW butonunun yanında).
+ * SORUNLAR (kullanıcı ekran görüntüsüyle bildirdi):
+ *   1) Sayı takımı, KATIL/ODA KUR butonları ve ipucu yazısı ÜST ÜSTE
+ *      biniyordu: pad y=254..410, butonlar y=440, ama ipucu y=296 ve
+ *      oda kodu y=200 AYNI alanda; ayrıca ipucu "ODA KUR" metnini
+ *      içerdiği için butonların arkasında da okunuyordu.
+ *   2) "0 tuşu bozuk": satır/kolon hesabı yanlıştı (i/3, i%3), 0 alt
+ *      satırın ORTASINA değil başına düşüyordu.
+ *   3) Zorluk seçince hiçbir şey olmuyordu: ekran sadece rengi
+ *      değiştiriyor, maça girmiyordu.
  *
- * İçerik:
- *   1) BOTA KARŞI OYNA  -> Kolay / İyi / Zor / İmkansız
- *      Seçilen zorluk BotDuel'e yazılır, sonra Freeplay'den şarkı seçilir.
- *   2) ARKADAŞLAR       -> Oda kur (6 haneli kod) / Koda katıl
- *      Maç başlayınca iki taraf da aynı şarkıyı aynı anda oynar.
+ * YENİ AKIŞ (tek net yol):
+ *   [ANA] BOTA KARŞI OYNA | ARKADAŞLAR
+ *   [BOT] 4 zorluk -> sec -> SARKI SEC -> oyun (bot rakip)
+ *   [ARKADAŞ] ODA KUR / KOD GİR -> LOBİ -> iki taraf hazır -> KURULUM
+ *   [KURULUM] sarki sec + zorluk + [GAMEPLAY CHANGERS] -> HAZIRIM
+ *   [MAÇ] skorlar
  *
- * Bu ekran HİÇBİR ağ beklemesinde donmaz: Matchmaking çağrıları ayrı
- * thread'de çalışır, ekran sadece durumu çizer.
+ * Her ekranın kendi Y düzeni var; hiçbir öğe başka ekranla paylaşmıyor.
  * ------------------------------------------------------------------
  */
 class OnlineMenuSubState extends MusicBeatSubstate
@@ -27,41 +35,50 @@ class OnlineMenuSubState extends MusicBeatSubstate
 	static inline var DIM:Int = 0xFF9A90B8;
 	static inline var OK:Int = 0xFF8CFF8C;
 	static inline var BAD:Int = 0xFFFF7A7A;
+	static inline var PANEL:Int = 0xFF140E22;
+
+	// 0=ana 1=bot 2=arkadas 3=lobi 4=kurulum 5=mac
+	var screen:Int = 0;
 
 	var bg:FlxSprite;
 	var title:FlxText;
 	var sub:FlxText;
-
-	// Butonlar
-	var botCard:FlxSprite;
-	var friendCard:FlxSprite;
-	var botTxt:FlxText;
-	var botSub:FlxText;
-	var friendTxt:FlxText;
-	var friendSub:FlxText;
 	var backTxt:FlxText;
 
-	// Bot zorluk butonları
+	// Ana ekran
+	var botCard:FlxSprite; var botTxt:FlxText; var botSub:FlxText;
+	var friendCard:FlxSprite; var friendTxt:FlxText; var friendSub:FlxText;
+
+	// Bot ekranı
 	var diffCards:Array<FlxSprite> = [];
 	var diffTxts:Array<FlxText> = [];
-	var diffActive:Array<Bool> = [];
+	var diffNote:FlxText;
 
-	// Arkadaş paneli
-	var codeTxt:FlxText;
-	var hintTxt:FlxText;
-	var statusTxt:FlxText;
-	// Oda kodunu elle girme
-	var typedCode:String = '';
+	// Arkadaş ekranı
 	var codePrompt:FlxText;
-	var joinBtn:FlxSprite;
-	var joinTxt:FlxText;
-	var createBtn:FlxSprite;
-	var createTxt:FlxText;
-	// Dokunmatik sayi takimi (telefonda klavye yok)
+	var typedCode:String = '';
 	var padCards:Array<FlxSprite> = [];
 	var padTxts:Array<FlxText> = [];
+	var createBtn:FlxSprite; var createTxt:FlxText;
+	var joinBtn:FlxSprite; var joinTxt:FlxText;
+	var delBtn:FlxSprite; var delTxt:FlxText;
+	var statusTxt:FlxText;
 
-	var screen:Int = 0; // 0 = ana, 1 = bot, 2 = arkadaş
+	// Lobi
+	var lobbyCode:FlxText;
+	var lobbyInfo:FlxText;
+	var lobbyHint:FlxText;
+
+	// Kurulum
+	var setSong:FlxText;
+	var setDiff:FlxText;
+	var readyBtn:FlxSprite; var readyTxt:FlxText;
+	var gcBtn:FlxSprite; var gcTxt:FlxText;
+
+	var songNames:Array<String> = [];
+	var songIdx:Int = 0;
+	var diffIdx:Int = 0;
+	var diffs:Array<String> = [];
 
 	var lock:Float = 0;
 
@@ -70,283 +87,382 @@ class OnlineMenuSubState extends MusicBeatSubstate
 		super();
 		controls.isInSubstate = true;
 
+		// Mobilde B tusu = geri. Ekranin altindaki <- GERI DON de calisir.
+		addTouchPad('NONE', 'B');
+
 		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0.86;
+		bg.alpha = 0.90;
 		bg.scrollFactor.set();
 		add(bg);
 
-		title = new FlxText(0, 42, FlxG.width, 'ONLINE', 52);
-		title.setFormat(Paths.font('vcr-tr.ttf'), 52, CYAN, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		// Panel: içeriği menü yazılarından ayırır (okunurluk)
+		var panel:FlxSprite = new FlxSprite(210, 26).makeGraphic(860, 660, PANEL);
+		panel.alpha = 0.93;
+		panel.scrollFactor.set();
+		add(panel);
+		var edge:FlxSprite = new FlxSprite(210, 26).makeGraphic(860, 4, 0xFF66E0FF);
+		edge.scrollFactor.set();
+		add(edge);
+
+		title = new FlxText(210, 44, 860, 'ONLINE', 46);
+		title.setFormat(Paths.font('vcr-tr.ttf'), 46, CYAN, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		title.borderSize = 3;
 		title.scrollFactor.set();
 		add(title);
 
-		sub = new FlxText(0, 104, FlxG.width, 'BOTA KARŞI OYNA  •  ARKADAŞLARLA KAPIŞ', 20);
-		sub.setFormat(Paths.font('vcr-tr.ttf'), 20, DIM, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		sub = new FlxText(210, 100, 860, '', 20);
+		sub.setFormat(Paths.font('vcr-tr.ttf'), 20, DIM, CENTER);
 		sub.scrollFactor.set();
 		add(sub);
 
-		buildMain();
-
-		backTxt = new FlxText(0, FlxG.height - 66, FlxG.width, '<- GERİ DÖN', 24);
+		backTxt = new FlxText(210, 646, 860, '<- GERİ DÖN', 24);
 		backTxt.setFormat(Paths.font('vcr-tr.ttf'), 24, GOLD, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		backTxt.borderSize = 2;
 		backTxt.scrollFactor.set();
 		add(backTxt);
 
+		buildMain();
+		buildBot();
+		buildFriend();
+		buildLobby();
+		buildSetup();
+
 		showScreen(0);
 	}
 
-	// ---------------------------------------------------------------
-	// EKRAN KURULUMU
-	// ---------------------------------------------------------------
+	// ===============================================================
+	// YARDIMCILAR
+	// ===============================================================
+	/** Kenarlıklı kart çizer ve KENARLIĞI döndürür (iç dolgu ayrı eklenir). */
 	function card(x:Float, y:Float, w:Float, h:Float):FlxSprite
 	{
-		var b:FlxSprite = new FlxSprite(x, y).makeGraphic(Std.int(w), Std.int(h), 0xFFFFD34D);
+		var b:FlxSprite = new FlxSprite(x, y).makeGraphic(Std.int(w), Std.int(h), GOLD);
 		b.scrollFactor.set();
 		add(b);
 		var inner:FlxSprite = new FlxSprite(x + 4, y + 4).makeGraphic(Std.int(w - 8), Std.int(h - 8), 0xFF1B1230);
 		inner.scrollFactor.set();
+		inner.visible = b.visible;   // kartla birlikte gizlenir
 		add(inner);
+		hides.push({outer: b, inner: inner});
 		return b;
 	}
 
+	/** Gizlenmesi gereken kart çiftleri (dış + iç sprite). */
+	var hides:Array<{outer:FlxSprite, inner:FlxSprite}> = [];
+
+	function txt(x:Float, y:Float, w:Float, s:String, size:Int, color:Int):FlxText
+	{
+		var t:FlxText = new FlxText(x, y, w, s, size);
+		t.setFormat(Paths.font('vcr-tr.ttf'), size, color, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		t.borderSize = 2;
+		t.scrollFactor.set();
+		add(t);
+		return t;
+	}
+
+	// ===============================================================
+	// EKRANLAR
+	// ===============================================================
 	function buildMain():Void
 	{
-		var w:Float = 520;
-		var h:Float = 132;
-		var x:Float = (FlxG.width - w) / 2;
+		var w:Float = 560;
+		var h:Float = 150;
+		var x:Float = 210 + (860 - w) / 2;
 
-		botCard = card(x, 200, w, h);
-		botTxt = new FlxText(x, 236, w, 'BOTA KARŞI OYNA', 34);
-		botTxt.setFormat(Paths.font('vcr-tr.ttf'), 34, GOLD, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		botTxt.borderSize = 2;
-		botTxt.scrollFactor.set();
-		add(botTxt);
-		botSub = new FlxText(x, 284, w, 'Kolay / İyi / Zor / İmkansız', 18);
-		botSub.setFormat(Paths.font('vcr-tr.ttf'), 18, DIM, CENTER);
-		botSub.scrollFactor.set();
-		add(botSub);
+		botCard = card(x, 190, w, h);
+		botTxt = txt(x, 226, w, 'BOTA KARŞI OYNA', 34, GOLD);
+		botSub = txt(x, 282, w, 'Kolay / İyi / Zor / İmkansız', 18, DIM);
 
-		friendCard = card(x, 366, w, h);
-		friendTxt = new FlxText(x, 402, w, 'ARKADAŞLAR', 34);
-		friendTxt.setFormat(Paths.font('vcr-tr.ttf'), 34, CYAN, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		friendTxt.borderSize = 2;
-		friendTxt.scrollFactor.set();
-		add(friendTxt);
-		friendSub = new FlxText(x, 450, w, 'Oda kur, 6 haneli kodu paylaş', 18);
-		friendSub.setFormat(Paths.font('vcr-tr.ttf'), 18, DIM, CENTER);
-		friendSub.scrollFactor.set();
-		add(friendSub);
+		friendCard = card(x, 380, w, h);
+		friendTxt = txt(x, 416, w, 'ARKADAŞLAR', 34, CYAN);
+		friendSub = txt(x, 472, w, 'Oda kur veya koda katıl', 18, DIM);
 	}
 
 	function buildBot():Void
 	{
-		var diffs:Array<String> = BotDuel.difficulties();
-		var w:Float = 236;
-		var h:Float = 88;
-		var gap:Float = 24;
+		diffs = BotDuel.difficulties();
+		var w:Float = 186;
+		var h:Float = 96;
+		var gap:Float = 14;
 		var total:Float = diffs.length * w + (diffs.length - 1) * gap;
-		var x0:Float = (FlxG.width - total) / 2;
-		var y:Float = 216;
+		var x0:Float = 210 + (860 - total) / 2;
+		var y:Float = 200;
 
 		for(i in 0...diffs.length)
 		{
 			var x:Float = x0 + i * (w + gap);
-			var b:FlxSprite = card(x, y, w, h);
-			var t:FlxText = new FlxText(x, y + 26, w, BotDuel.label(diffs[i]), 26);
-			t.setFormat(Paths.font('vcr-tr.ttf'), 26, GOLD, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-			t.borderSize = 2;
-			t.scrollFactor.set();
-			add(t);
-			diffCards.push(b);
-			diffTxts.push(t);
-			diffActive.push(false);
+			diffCards.push(card(x, y, w, h));
+			diffTxts.push(txt(x, y + 22, w, BotDuel.label(diffs[i]), 24, GOLD));
 		}
+		diffNote = txt(210, 330, 860, '', 19, DIM);
 	}
 
 	function buildFriend():Void
 	{
-		codeTxt = new FlxText(0, 200, FlxG.width, '- - - - - -', 72);
-		codeTxt.setFormat(Paths.font('vcr-tr.ttf'), 72, GOLD, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		codeTxt.borderSize = 4;
-		codeTxt.scrollFactor.set();
-		add(codeTxt);
+		// 1) Kod göstergesi
+		codePrompt = txt(210, 150, 860, '', 46, GOLD);
+		codePrompt.size = 46;
 
-		hintTxt = new FlxText(0, 296, FlxG.width, 'ODA KUR ve kodu arkadaşına ver\nveya 6 haneli kodu yazıp KATIL', 20);
-		hintTxt.setFormat(Paths.font('vcr-tr.ttf'), 20, DIM, CENTER);
-		hintTxt.scrollFactor.set();
-		add(hintTxt);
+		// 2) Sayı takımı: 1-9 üstte (3x3), 0 ALT SATIRIN ORTASINDA
+		var kw:Float = 92;
+		var kh:Float = 64;
+		var kg:Float = 12;
+		var padW:Float = 3 * kw + 2 * kg;
+		var px0:Float = 210 + (860 - padW) / 2;
+		var py0:Float = 214;
 
-		// ODA KUR / KATIL butonlari
-		var bw:Float = 250;
-		var gap:Float = 40;
-		var x0:Float = (FlxG.width - (bw * 2 + gap)) / 2;
-		createBtn = card(x0, 440, bw, 76);
-		createTxt = new FlxText(x0, 464, bw, 'ODA KUR', 26);
-		createTxt.setFormat(Paths.font('vcr-tr.ttf'), 26, GOLD, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		createTxt.borderSize = 2;
-		createTxt.scrollFactor.set();
-		add(createTxt);
-
-		joinBtn = card(x0 + bw + gap, 440, bw, 76);
-		joinTxt = new FlxText(x0 + bw + gap, 464, bw, 'KATIL', 26);
-		joinTxt.setFormat(Paths.font('vcr-tr.ttf'), 26, CYAN, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		joinTxt.borderSize = 2;
-		joinTxt.scrollFactor.set();
-		add(joinTxt);
-
-		codePrompt = new FlxText(0, 208, FlxG.width, '', 40);
-		codePrompt.setFormat(Paths.font('vcr-tr.ttf'), 40, GOLD, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		codePrompt.borderSize = 3;
-		codePrompt.scrollFactor.set();
-		add(codePrompt);
-
-		// --- 3x4 dokunmatik sayi takimi (1..9, 0, SIL) ---
-		var kw:Float = 74;
-		var kh:Float = 58;
-		var kg:Float = 10;
-		var cols:Int = 3;
-		var padW:Float = cols * kw + (cols - 1) * kg;
-		var px0:Float = (FlxG.width - padW) / 2;
-		var py0:Float = 254;
-		for(i in 0...10)
+		for(n in 0...9) // 1..9
 		{
-			var row:Int = Std.int(i / cols);
-			var col:Int = i % cols;
-			// 0 en altta ortada olsun: 1-9 ustte, 0 alt satirda
-			var label:String = Std.string((i + 1) % 10);
-			var idx:Int = (i + 1) % 10;
+			var row:Int = Std.int(n / 3);
+			var col:Int = n % 3;
 			var cx:Float = px0 + col * (kw + kg);
 			var cy:Float = py0 + row * (kh + kg);
-			var b:FlxSprite = card(cx, cy, kw, kh);
-			var t:FlxText = new FlxText(cx, cy + 14, kw, label, 26);
-			t.setFormat(Paths.font('vcr-tr.ttf'), 26, CYAN, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-			t.borderSize = 2;
-			t.scrollFactor.set();
-			add(t);
-			padCards.push(b);
-			padTxts.push(t);
+			padCards.push(card(cx, cy, kw, kh));
+			padTxts.push(txt(cx, cy + 16, kw, Std.string(n + 1), 28, CYAN));
 		}
+		// 0 -> alt satır, ORTA sütun
+		var zx:Float = px0 + (kw + kg);
+		var zy:Float = py0 + 3 * (kh + kg);
+		padCards.push(card(zx, zy, kw, kh));
+		padTxts.push(txt(zx, zy + 16, kw, '0', 28, CYAN));
 
-		statusTxt = new FlxText(0, 392, FlxG.width, '', 20);
-		statusTxt.setFormat(Paths.font('vcr-tr.ttf'), 20, CYAN, CENTER);
-		statusTxt.scrollFactor.set();
-		add(statusTxt);
+		// 3) SİL butonu (0'ın solunda)
+		delBtn = card(px0, zy, kw, kh);
+		delTxt = txt(px0, zy + 18, kw, 'SİL', 22, BAD);
+
+		// 4) ODA KUR / KATIL (en altta, ayrı satır)
+		var bw:Float = 300;
+		var bg2:Float = 20;
+		var bx0:Float = 210 + (860 - (bw * 2 + bg2)) / 2;
+		createBtn = card(bx0, 530, bw, 74);
+		createTxt = txt(bx0, 552, bw, 'ODA KUR', 26, GOLD);
+		joinBtn = card(bx0 + bw + bg2, 530, bw, 74);
+		joinTxt = txt(bx0 + bw + bg2, 552, bw, 'KATIL', 26, CYAN);
+
+		// 5) Durum (en üstte, kodu gösteren satırın üstünde)
+		statusTxt = txt(210, 150, 860, '', 19, CYAN);
+		codePrompt.y = 182;
 	}
 
-	/** Ekranı değiştirir; ilgili parçaları gösterir/gizler. */
+	function buildLobby():Void
+	{
+		lobbyCode = txt(210, 190, 860, '', 68, GOLD);
+		lobbyInfo = txt(210, 300, 860, '', 22, CYAN);
+		lobbyHint = txt(210, 356, 860, 'Arkadaşın kodu girip katılınca maç başlar', 19, DIM);
+	}
+
+	function buildSetup():Void
+	{
+		setSong = txt(210, 176, 860, '', 30, FlxColor.WHITE);
+		setDiff = txt(210, 232, 860, '', 24, CYAN);
+		txt(210, 286, 860, '< > ile değiştir', 17, DIM);
+
+		var bw:Float = 300;
+		var bg2:Float = 20;
+		var bx0:Float = 210 + (860 - (bw * 2 + bg2)) / 2;
+		gcBtn = card(bx0, 340, bw, 74);
+		gcTxt = txt(bx0, 362, bw, 'GAMEPLAY CHANGERS', 20, GOLD);
+		readyBtn = card(bx0 + bw + bg2, 340, bw, 74);
+		readyTxt = txt(bx0 + bw + bg2, 362, bw, 'HAZIRIM', 26, OK);
+	}
+
+	// ===============================================================
+	// GÖRÜNÜRLÜK
+	// ===============================================================
+	function allHidden():Void
+	{
+		for(h in hides)
+		{
+			h.outer.visible = false;
+			h.inner.visible = false;
+		}
+		var texts:Array<FlxText> = [botTxt, botSub, friendTxt, friendSub, diffNote,
+			codePrompt, statusTxt, lobbyCode, lobbyInfo, lobbyHint,
+			setSong, setDiff, gcTxt, readyTxt, delTxt];
+		for(t in texts) if(t != null) t.visible = false;
+		for(t in diffTxts) t.visible = false;
+		for(t in padTxts) t.visible = false;
+	}
+
+	/** Kart + iç dolgusunu birlikte gösterir. */
+	function showCard(outer:FlxSprite):Void
+	{
+		if(outer == null) return;
+		outer.visible = true;
+		for(h in hides) if(h.outer == outer) h.inner.visible = true;
+	}
+
 	function showScreen(s:Int):Void
 	{
 		screen = s;
+		allHidden();
 
-		var mainVisible:Bool = (s == 0);
-		if(botCard != null) botCard.visible = mainVisible;
-		if(friendCard != null) friendCard.visible = mainVisible;
-		if(botTxt != null) botTxt.visible = mainVisible;
-		if(botSub != null) botSub.visible = mainVisible;
-		if(friendTxt != null) friendTxt.visible = mainVisible;
-		if(friendSub != null) friendSub.visible = mainVisible;
-		// kartların iç dolguları da gizlenmeli: card() iç sprite'ları
-		// ayrı tutmadığı için kartın kendisiyle aynı görünürlüğü kullanır.
-
-		if(s == 1)
+		if(s == 0)
 		{
-			if(diffCards.length == 0) buildBot();
+			sub.text = 'BOTA KARŞI OYNA  •  ARKADAŞLARLA KAPIŞ';
+			showCard(botCard); botTxt.visible = true; botSub.visible = true;
+			showCard(friendCard); friendTxt.visible = true; friendSub.visible = true;
+		}
+		else if(s == 1)
+		{
+			sub.text = 'BOT ZORLUĞU SEÇ';
 			var cur:String = BotDuel.difficulty;
 			for(i in 0...diffCards.length)
 			{
-				var on:Bool = (BotDuel.difficulties()[i] == cur);
-				diffActive[i] = on;
-				diffCards[i].visible = true;
+				showCard(diffCards[i]);
 				diffTxts[i].visible = true;
+				var on:Bool = (diffs[i] == cur);
 				diffCards[i].color = on ? OK : GOLD;
 				diffTxts[i].color = on ? FlxColor.WHITE : GOLD;
 			}
-			sub.text = 'Bot Zorluğu Seç  •  Kolay / İyi / Zor / İmkansız';
+			diffNote.visible = true;
+			diffNote.text = 'Seçtikten sonra şarkı seçip maça girersin';
 		}
 		else if(s == 2)
 		{
-			if(codeTxt == null) buildFriend();
-			codeTxt.visible = true;
-			hintTxt.visible = true;
-			statusTxt.visible = true;
-			createBtn.visible = true;
-			createTxt.visible = true;
-			joinBtn.visible = true;
-			joinTxt.visible = true;
+			sub.text = 'ODA KUR  veya  6 HANELİ KODU GİR';
 			codePrompt.visible = true;
-			for(i in 0...padCards.length)
-			{
-				padCards[i].visible = (Matchmaking.roomCode == null);
-				padTxts[i].visible = (Matchmaking.roomCode == null);
-			}
-			refreshCodePrompt();
-			codeTxt.text = (Matchmaking.roomCode != null) ? Matchmaking.roomCode : '- - - - - -';
-			sub.text = 'ODA KODU  •  ODA KUR / KATIL';
+			statusTxt.visible = true;
+			for(i in 0...padCards.length) { showCard(padCards[i]); padTxts[i].visible = true; }
+			showCard(delBtn); delTxt.visible = true;
+			showCard(createBtn); createTxt.visible = true;
+			showCard(joinBtn); joinTxt.visible = true;
+			refreshCode();
 		}
-		else
+		else if(s == 3)
 		{
-			if(codeTxt != null)
-			{
-				codeTxt.visible = false;
-				hintTxt.visible = false;
-				statusTxt.visible = false;
-				createBtn.visible = false;
-				createTxt.visible = false;
-				joinBtn.visible = false;
-				joinTxt.visible = false;
-				codePrompt.visible = false;
-				for(i in 0...padCards.length)
-				{
-					padCards[i].visible = false;
-					padTxts[i].visible = false;
-				}
-			}
-			sub.text = 'BOTA KARŞI OYNA  •  ARKADAŞLARLA KAPIŞ';
+			sub.text = 'ODA HAZIR';
+			lobbyCode.visible = true;
+			lobbyInfo.visible = true;
+			lobbyHint.visible = true;
 		}
+		else if(s == 4)
+		{
+			sub.text = 'MAÇ KURULUMU';
+			setSong.visible = true;
+			setDiff.visible = true;
+			showCard(gcBtn); gcTxt.visible = true;
+			showCard(readyBtn); readyTxt.visible = true;
+			refreshSetup();
+		}
+
+		// Geri butonu: maç ekranında yok
+		backTxt.visible = (s != 5);
+		backTxt.text = (s == 0) ? '<- GERİ DÖN' : (s == 4 ? '<- LOBİ' : '<- GERİ');
 	}
 
-	// ---------------------------------------------------------------
+	// ===============================================================
+	// İÇERİK TAZELEME
+	// ===============================================================
+	function refreshCode():Void
+	{
+		var shown:String = typedCode;
+		while(shown.length < 6) shown += '-';
+		codePrompt.text = shown.split('').join('  ');
+	}
+
+	function loadSongList():Void
+	{
+		songNames = [];
+		try
+		{
+			backend.WeekData.reloadWeekFiles(false);
+			for(wi in 0...backend.WeekData.weeksList.length)
+			{
+				var w = backend.WeekData.weeksLoaded.get(backend.WeekData.weeksList[wi]);
+				if(w == null || w.songs == null) continue;
+				for(s in w.songs)
+				{
+					if(s == null || s[0] == null) continue;
+					songNames.push(Std.string(s[0]));
+				}
+			}
+		}
+		catch(e:Dynamic) {}
+		if(songNames.length == 0) songNames = ['Bopeebo'];
+		if(songIdx >= songNames.length) songIdx = 0;
+	}
+
+	function refreshSetup():Void
+	{
+		if(songNames.length == 0) loadSongList();
+		setSong.text = 'ŞARKI:  ' + songNames[songIdx];
+		// Zorluk: Easy / Normal / Hard
+		var dl:Array<String> = backend.Difficulty.defaultList;
+		if(dl == null || dl.length == 0) dl = ['Normal'];
+		if(diffIdx >= dl.length) diffIdx = 0;
+		setDiff.text = 'ZORLUK:  ' + dl[diffIdx];
+	}
+
+	// ===============================================================
 	// GÜNCELLEME
-	// ---------------------------------------------------------------
+	// ===============================================================
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
-
 		if(lock > 0) lock -= elapsed;
 
-		// Durum yazısı
-		if(statusTxt != null && statusTxt.visible)
+		// ---- durum satırı (arkadaş ekranı) ----
+		if(screen == 2 && statusTxt != null && statusTxt.visible)
 		{
 			var msg:String = '';
+			var col:Int = CYAN;
 			if(Matchmaking.busy) msg = 'BEKLENİYOR...';
-			else if(Matchmaking.status != null && Matchmaking.status.length > 0) msg = Matchmaking.status;
-			else if(Matchmaking.roomCode != null)
-			{
-				if(Matchmaking.ready) msg = 'RAKİP HAZIR - BAŞLATILIYOR';
-				else msg = 'ODA: ' + Matchmaking.roomCode + ' - rakip bekleniyor...';
-			}
+			else if(Matchmaking.status != null && Matchmaking.status.length > 0) { msg = Matchmaking.status; col = BAD; }
 			statusTxt.text = msg;
-			statusTxt.color = (Matchmaking.status != null && Matchmaking.status.length > 0) ? BAD : CYAN;
+			statusTxt.color = col;
+		}
 
-			if(Matchmaking.roomCode != null)
+		// ---- lobi: rakip gelince kuruluma geç ----
+		if(screen == 3)
+		{
+			lobbyCode.text = (Matchmaking.roomCode != null) ? Matchmaking.roomCode : '------';
+			lobbyInfo.text = Matchmaking.busy ? 'RAKİP BEKLENİYOR...'
+				: (Matchmaking.ready ? 'RAKİP GELDİ!' : 'RAKİP BEKLENİYOR...');
+			lobbyInfo.color = Matchmaking.ready ? OK : CYAN;
+			if(Matchmaking.ready && lock <= 0)
 			{
-				codeTxt.text = Matchmaking.roomCode;
-				// Rakip gelince maçı başlat (host başlatır)
-				if(Matchmaking.isHost && Matchmaking.ready && Matchmaking.startAt == 0 && !Matchmaking.busy)
-					Matchmaking.start();
+				showScreen(4);
+				lock = 0.3;
+			}
+			// Odadan düşersek geri dön
+			if(Matchmaking.roomCode == null)
+			{
+				showScreen(2);
+				lock = 0.3;
 			}
 		}
 
-		// GERİ
-		var backBtn:Bool = controls.BACK || (touchPad != null && touchPad.buttonB != null && touchPad.buttonB.justPressed);
-		if(backBtn || touchedText(backTxt))
+		// ---- oda kurulunca / katılınca lobiye geç ----
+		if(screen == 2 && Matchmaking.roomCode != null && lock <= 0)
 		{
-			if(screen != 0)
+			showScreen(3);
+			lock = 0.3;
+			return;
+		}
+
+		// ---- GERİ ----
+		var backBtn:Bool = controls.BACK || (touchPad != null && touchPad.buttonB != null && touchPad.buttonB.justPressed);
+		if(backBtn || touched(backTxt))
+		{
+			if(lock > 0) return;
+			if(screen == 4)
+			{
+				showScreen(3);
+				lock = 0.25;
+				return;
+			}
+			if(screen == 3 || screen == 2)
+			{
+				if(Matchmaking.roomCode != null) Matchmaking.leave();
+				showScreen(0);
+				lock = 0.25;
+				return;
+			}
+			if(screen == 1)
 			{
 				showScreen(0);
-				lock = 0.2;
+				lock = 0.25;
 				return;
 			}
 			if(Matchmaking.roomCode != null) Matchmaking.leave();
@@ -358,123 +474,168 @@ class OnlineMenuSubState extends MusicBeatSubstate
 
 		if(screen == 0)
 		{
-			if(touchedCard(botCard) || touchedText(botTxt))
+			if(touched(botCard) || touched(botTxt))
 			{
-				FlxG.sound.play(Paths.sound('scrollMenu'));
+				sound('scrollMenu');
 				showScreen(1);
 				lock = 0.2;
 			}
-			else if(touchedCard(friendCard) || touchedText(friendTxt))
+			else if(touched(friendCard) || touched(friendTxt))
 			{
-				FlxG.sound.play(Paths.sound('scrollMenu'));
+				sound('scrollMenu');
 				showScreen(2);
 				lock = 0.2;
 			}
 		}
 		else if(screen == 1)
 		{
-			var diffs:Array<String> = BotDuel.difficulties();
+			// ZORLUK SEÇ -> doğruca şarkı seçimine git
 			for(i in 0...diffCards.length)
 			{
-				if(touchedCard(diffCards[i]) || touchedText(diffTxts[i]))
+				if(touched(diffCards[i]) || touched(diffTxts[i]))
 				{
 					BotDuel.configure(diffs[i]);
-					FlxG.sound.play(Paths.sound('confirmMenu'));
-					showScreen(1);
-					lock = 0.2;
+					BotDuel.resetSession();
+					BotDuel.active = true;
+					sound('confirmMenu');
+					goBotSongSelect();
 					return;
 				}
 			}
 		}
 		else if(screen == 2)
 		{
-			// --- 6 haneli kodu klavyeden yaz (masaustu derlemede de calisir) ---
-			if(Matchmaking.roomCode == null)
-			{
-				// NOT: Fiziksel klavye girisi KALDIRILDI. Mobil hedefte klavye yok
-				// ve FlxKey bu projede import edilmiyordu (derleme hatasi).
-				// Giris tamamen dokunmatik sayi takimiyla yapiliyor.
-				syncCodePrompt();
-			}
-
-			// --- Dokunmatik sayi takimi ---
 			for(i in 0...padCards.length)
 			{
-				if(touchedCard(padCards[i]) || touchedText(padTxts[i]))
+				if(touched(padCards[i]))
 				{
-					if(typedCode.length < 6) typedCode += Std.string(i);
-					FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-					refreshCodePrompt();
-					lock = 0.06;
+					if(typedCode.length < 6) typedCode += (i < 9) ? Std.string(i + 1) : '0';
+					sound('scrollMenu');
+					refreshCode();
+					lock = 0.05;
 					return;
 				}
 			}
-
-			// ODA KUR
-			if(touchedCard(createBtn) || touchedText(createTxt))
+			if(touched(delBtn) || touched(delTxt))
+			{
+				if(typedCode.length > 0) typedCode = typedCode.substring(0, typedCode.length - 1);
+				sound('scrollMenu');
+				refreshCode();
+				lock = 0.05;
+				return;
+			}
+			if(touched(createBtn) || touched(createTxt))
 			{
 				if(Matchmaking.roomCode == null)
 				{
-					FlxG.sound.play(Paths.sound('confirmMenu'));
+					sound('confirmMenu');
 					Matchmaking.createRoom();
-					lock = 0.4;
+					lock = 0.5;
 				}
 				return;
 			}
-
-			// KATIL: yazilan kod ile odaya gir
-			if(touchedCard(joinBtn) || touchedText(joinTxt))
+			if(touched(joinBtn) || touched(joinTxt))
 			{
 				if(Matchmaking.roomCode == null)
 				{
-					if(typedCode.length != 6)
-					{
-						Matchmaking.status = '6 hane gir (şu an ' + typedCode.length + ')';
-					}
+					if(typedCode.length != 6) Matchmaking.status = '6 hane gir (şu an ' + typedCode.length + ')';
 					else
 					{
-						FlxG.sound.play(Paths.sound('confirmMenu'));
+						sound('confirmMenu');
 						Matchmaking.joinRoom(typedCode);
-						lock = 0.4;
+						lock = 0.5;
 					}
 				}
 				return;
 			}
 		}
-	}
-
-	/** Kod metnini ve sayi takiminin gorunurlugunu gunceller. */
-	function syncCodePrompt():Void
-	{
-		refreshCodePrompt();
-		var free:Bool = (Matchmaking.roomCode == null);
-		for(i in 0...padCards.length)
+		else if(screen == 4)
 		{
-			padCards[i].visible = free;
-			padTxts[i].visible = free;
+			var dl:Array<String> = backend.Difficulty.defaultList;
+			if(dl == null || dl.length == 0) dl = ['Normal'];
+
+			if(touched(setSong))
+			{
+				sound('scrollMenu');
+				songIdx = (songIdx + 1) % Math.max(1, songNames.length);
+				refreshSetup();
+				lock = 0.06;
+			}
+			else if(touched(setDiff))
+			{
+				sound('scrollMenu');
+				diffIdx = (diffIdx + 1) % Math.max(1, dl.length);
+				refreshSetup();
+				lock = 0.06;
+			}
+			else if(touched(gcBtn) || touched(gcTxt))
+			{
+				sound('scrollMenu');
+				openSubState(new options.GameplayChangersSubstate());
+				lock = 0.3;
+			}
+			else if(touched(readyBtn) || touched(readyTxt))
+			{
+				sound('confirmMenu');
+				BotDuel.configure(BotDuel.difficulty); // bot maçı için zorluk korunur
+				startMatch(songNames[songIdx], diffIdx);
+			}
 		}
 	}
 
-	/** Kodu '- - - - - -' biciminde gosterir. */
-	function refreshCodePrompt():Void
+	// ===============================================================
+	// MAÇ BAŞLATMA
+	// ===============================================================
+	/** Bot maçı: seçilen şarkı + zorluk ile oyunu başlatır. */
+	function goBotSongSelect():Void
 	{
-		if(codePrompt == null) return;
-		var shown:String = typedCode;
-		while(shown.length < 6) shown += '-';
-		codePrompt.text = shown.split('').join(' ');
+		BotDuel.active = true;
+		// Freeplay'i BOT MODUNDA ac: sarki secimi orada yapiliyor,
+		// secince PlayState bot rakip aktifken basliyor.
+		states.FreeplayState.botMatchPending = true;
+		MusicBeatState.switchState(new states.FreeplayState());
 	}
 
-	function touchedCard(o:FlxSprite):Bool
+	/** Kurulum ekranından maçı başlatır (bot veya arkadaş). */
+	function startMatch(songName:String, diff:Int):Void
+	{
+		var songLower:String = Paths.formatToSongPath(songName);
+		try
+		{
+			backend.Song.loadFromJson(backend.Highscore.formatSong(songLower, diff), songLower);
+		}
+		catch(e:Dynamic)
+		{
+			Matchmaking.status = 'Şarkı yüklenemedi: ' + songLower;
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+			return;
+		}
+
+		states.PlayState.isStoryMode = false;
+		states.PlayState.storyDifficulty = diff;
+		BotDuel.resetSession();
+		if(Matchmaking.roomCode == null) BotDuel.active = true;
+		else BotDuel.active = false;
+
+		close();
+		states.LoadingState.loadAndSwitchState(new states.PlayState());
+	}
+
+	// ===============================================================
+	function sound(s:String):Void
+	{
+		try { FlxG.sound.play(Paths.sound(s)); } catch(e:Dynamic) {}
+	}
+
+	/**
+	 * Dokunma/fare tespiti. Projedeki TouchUtil kullanilir: mobilde de
+	 * calisir (FlxG.touches.justStarted() gibi uydurma API'ler YOK).
+	 */
+	function touched(o:FlxObject):Bool
 	{
 		if(o == null || !o.visible) return false;
 		if(FlxG.mouse.justPressed && FlxG.mouse.overlaps(o)) return true;
-		return false;
-	}
-
-	function touchedText(t:FlxText):Bool
-	{
-		if(t == null || !t.visible) return false;
-		if(FlxG.mouse.justPressed && FlxG.mouse.overlaps(t)) return true;
+		if(TouchUtil.justPressed && TouchUtil.overlapsComplex(o)) return true;
 		return false;
 	}
 }

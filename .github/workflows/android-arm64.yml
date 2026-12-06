@@ -318,10 +318,16 @@ jobs:
               "sidebar_layout_v3",           # sol buton yerlesimi (menu ortalama)
               "120 Notada 1 Miss Silme",     # Gameplay Changers anahtari
               "120 NOTA KUSURSUZ",          # pencere basina +2 puan mesaji
-              "Bot Zorluğu Seç",            # online: bot ekrani basligi
+              "BOT ZORLUĞU SEÇ",              # online: bot ekrani basligi
               "ODA KUR",                     # arkadas odasi butonu
               "imkansiz",                    # bot zorlugu
               "odaya katılınamadı",          # oda kodu ile katilma hatasi
+              "MAÇ KURULUMU",                # v2: sarki/zorluk secim ekrani
+              "Gameplay Changers",           # v2: kurulumdan ayar acma
+              "KAZANDIN",                    # v2: mac sonucu
+              "PUANLAR X2 UYGULANDI",        # v2: VS carpani
+              "BOTA KARSI MAC",              # v2: freeplay bot modu
+              "ODA HAZIR",                   # v2: lobi
           ]
 
           blob = bytearray()

@@ -249,6 +249,10 @@ class PlayState extends MusicBeatState
 	var rivalTxt:FlxText = null;        // sag ustte rakibin skoru
 	var rivalActive:Bool = false;       // bu macta rakip var mi
 	var onlineSendTimer:Float = 0;      // skoru kac saniyede bir gonder
+
+	// ---- VS (online/bot maci): kazanilan puanlar X2 ----
+	// Kullanici istegi: "vs de puanlari X2 olcak". Sadece rakip varken.
+	var scoreMultiplier:Int = 1;
 	public var scoreTxt:FlxText;
 	var timeTxt:FlxText;
 	var scoreTxtTween:FlxTween;
@@ -2849,6 +2853,34 @@ class PlayState extends MusicBeatState
 			}
 			else
 			{
+				// VS maci bittiyse once SONUC ekranini goster
+				if(rivalActive)
+				{
+					var rivalScoreFinal:Int = 0;
+					var rivalLabel:String = 'RAKİP';
+					if(backend.BotDuel.totalNotes > 0)
+					{
+						rivalScoreFinal = backend.BotDuel.score;
+						rivalLabel = 'BOT (' + backend.BotDuel.label(backend.BotDuel.difficulty) + ')';
+					}
+					else
+					{
+						rivalScoreFinal = backend.Matchmaking.opponentScore;
+						if(backend.Matchmaking.guestName != null) rivalLabel = backend.Matchmaking.guestName;
+					}
+					// Mac skorunu sunucuya da bildir
+					if(backend.Matchmaking.roomCode != null)
+						backend.Matchmaking.sendScore(songScore, songMisses, true);
+
+					// ONEMLI: once sonuc ekranini AYNI state'te ac. switchState
+					// cagirilirsa substate yok olur (transition + state degisimi).
+					// Kullanici DEVAM'a basinca MainMenuState'e gidilir.
+					transitioning = true;
+					canResync = false;
+					openSubState(new substates.MatchResultSubState(songScore, rivalScoreFinal, rivalLabel));
+					return true;
+				}
+
 				trace('WENT BACK TO FREEPLAY??');
 				Mods.loadTopMod();
 				#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
@@ -2933,7 +2965,8 @@ class PlayState extends MusicBeatState
 			spawnNoteSplashOnNote(note);
 
 		if(!cpuControlled) {
-			songScore += score;
+			// VS macinda (rakip varsa) puanlar X2
+			songScore += score * scoreMultiplier;
 			if(!note.ratingDisabled)
 			{
 				songHits++;
@@ -3561,6 +3594,9 @@ class PlayState extends MusicBeatState
 		}
 
 		if(!rivalActive) return;
+
+		// VS macinda puanlar X2
+		scoreMultiplier = 2;
 
 		// MOBIL OKUNURLUK: HUD kamerasi 1280x720 ama telefon ekrani ~360 dp.
 		// 22 px yazi telefonda ~6 px'e duser (okunamaz). 34 + kalin outline.
