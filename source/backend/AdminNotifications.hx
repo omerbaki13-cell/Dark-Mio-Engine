@@ -528,27 +528,18 @@ class AdminNotifications
 	 * alir (kullanici istegi). Ana menu her kuruldugunda cagrilir.
 	 */
 	/**
-	 * Banner'a dokunuldugunda: Mio Web (hesap / puan / yenile) ekranini acar.
-	 * Ana menu uzerinde bir substate olarak acilir; boylece oyundan cikmadan
-	 * hesap bilgileri, puan ve yenileme gorulebilir.
+	 * Banner'a dokunuldugunda: HESAPLAR ekrani (hesap degistirme / cikis yap).
+	 *
+	 * NOT: ilk denemede MioWebSubState (MW web sayfasi) aciliyordu; kullanici
+	 * "burasi degil, hesap degistirme / cikis yapma olan yer" dedi. Dogru ekran
+	 * LoginState: icinde HESAPLAR listesi, hesap ekle/degistir ve Cikis Yap var.
 	 */
 	public static function openAccountScreen():Void
 	{
 		try
 		{
 			if (FlxG.state == null) return;
-
-			// Ana menu MW substate'ini acar (WebView varsa gercek sayfa).
-			var st = FlxG.state;
-			if (Std.isOfType(st, states.MainMenuState))
-			{
-				var menu:states.MainMenuState = cast st;
-				menu.openMioWebPublic();
-				return;
-			}
-
-			// Baska bir ekrandaysak dogrudan substate ac
-			st.openSubState(new substates.MioWebSubState());
+			MusicBeatState.switchState(new states.LoginState());
 		}
 		catch (e:Dynamic)
 		{
