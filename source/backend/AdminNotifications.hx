@@ -527,6 +527,35 @@ class AdminNotifications
 	 * Bu banner KAPANMAZ: eski "Puanlar: N" yazisinin yerini kalici olarak
 	 * alir (kullanici istegi). Ana menu her kuruldugunda cagrilir.
 	 */
+	/**
+	 * Banner'a dokunuldugunda: Mio Web (hesap / puan / yenile) ekranini acar.
+	 * Ana menu uzerinde bir substate olarak acilir; boylece oyundan cikmadan
+	 * hesap bilgileri, puan ve yenileme gorulebilir.
+	 */
+	public static function openAccountScreen():Void
+	{
+		try
+		{
+			if (FlxG.state == null) return;
+
+			// Ana menu MW substate'ini acar (WebView varsa gercek sayfa).
+			var st = FlxG.state;
+			if (Std.isOfType(st, states.MainMenuState))
+			{
+				var menu:states.MainMenuState = cast st;
+				menu.openMioWebPublic();
+				return;
+			}
+
+			// Baska bir ekrandaysak dogrudan substate ac
+			st.openSubState(new substates.MioWebSubState());
+		}
+		catch (e:Dynamic)
+		{
+			trace('openAccountScreen: ' + e);
+		}
+	}
+
 	public static function showPersistentBanner():Void
 	{
 		if (!backend.UserSession.isLoggedIn) return;
@@ -540,11 +569,13 @@ class AdminNotifications
 		var pointsLine:String = "Puan: " + backend.UserSession.points;
 		var cachedAvatar:BitmapData = backend.Avatars.cached(name);
 
+		// Banner'a dokununca hesap/MW ekrani acilsin (kullanici istegi:
+		// "dokununca hesaplar, puan, yenile ... yeri ciksin")
 		var popup:AdminNotificationPopup = new AdminNotificationPopup(
 			"Giriş Yapıldı", name, pointsLine, 0xFF6BFF9B, function()
 		{
 			_activePopup = null;
-		}, cachedAvatar, true);
+		}, cachedAvatar, true, openAccountScreen);
 
 		_activePopup = popup;
 

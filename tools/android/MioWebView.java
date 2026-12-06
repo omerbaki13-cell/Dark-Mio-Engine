@@ -154,6 +154,31 @@ public class MioWebView {
                     bp.topMargin = dp(activity, 14);
                     root.addView(backBtn, bp);
 
+                    // --- YENILE ---
+                    // Sayfa yenilenince site hesabi/puani Supabase'den tekrar
+                    // ceker; yani puan guncellemesi icin tek dokunus yeter.
+                    android.widget.Button reloadBtn = new android.widget.Button(activity);
+                    reloadBtn.setText("⟳ YENILE");
+                    reloadBtn.setTextSize(13f);
+                    reloadBtn.setAllCaps(false);
+                    reloadBtn.setTextColor(Color.parseColor("#D9C9FF"));
+                    reloadBtn.setBackgroundColor(Color.parseColor("#E61A1128"));
+                    reloadBtn.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
+                    reloadBtn.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (webView != null) webView.reload();
+                        }
+                    });
+
+                    FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    rp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                    rp.leftMargin = dp(activity, 150);   // GERI DON'un sagina
+                    rp.topMargin = dp(activity, 16);
+                    root.addView(reloadBtn, rp);
+
                     webView = wv;
                     container = root;
 

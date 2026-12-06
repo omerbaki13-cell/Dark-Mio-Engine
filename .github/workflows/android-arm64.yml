@@ -319,6 +319,12 @@ jobs:
           else:
               print("::error::Kalici banner APK icinde YOK!")
 
+          # Avatar duzeltmesi (matris sirasi) + banner dokunma
+          if b"YENILE" in dexblob:
+              print("::notice::WebView YENILE dugmesi APK icinde")
+          else:
+              print("::error::WebView YENILE dugmesi APK icinde YOK!")
+
           mw_fix = b"webView olusturulamadi"
           if mw_fix in dexblob:
               print("::notice::MW duzeltmesi APK icinde (senkron visible + retry)")
