@@ -250,8 +250,9 @@ class PlayState extends MusicBeatState
 	var rivalActive:Bool = false;       // bu macta rakip var mi
 	var onlineSendTimer:Float = 0;      // skoru kac saniyede bir gonder
 
-	// ---- VS (online/bot maci): kazanilan puanlar X2 ----
-	// Kullanici istegi: "vs de puanlari X2 olcak". Sadece rakip varken.
+	// ---- VS (online/bot maci): isabet oranina gore puan carpani ----
+	// Kullanici tablosu: 70->2x 75->5x 80->8x 85->10x 90/100->10x
+	// (70 altinda carpan yok). Sadece rakip varken uygulanir.
 	var scoreMultiplier:Int = 1;
 	public var scoreTxt:FlxText;
 	var timeTxt:FlxText;
@@ -468,7 +469,27 @@ class PlayState extends MusicBeatState
 			gfGroup.add(gf);
 		}
 
-		dad = new Character(0, 0, SONG.player2);
+		// ---- VS MODU: iki oyuncu BIRBIRINE karsi ----
+		// Kullanici: "ikisi ayni karakter ama vs atmiyolar gibi; birisi rakip
+		// birisi bf olcak, ikisi birbirine karsi oynicak".
+		// Normal Psych'te sarkinin player2'si genelde SARKICI (dad) olur ve
+		// oyuncuyla ayni karakter olabiliyor. VS macinda:
+		//   SOL (dad)     = RAKIP  -> rakibin karakteri
+		//   SAG (boyfriend)= SEN    -> BF
+		// Rakip karakteri: VS macinda acikca belirtilmediyse sarkinin player2'si.
+		// Online macta rakip, sunucudan gelen karakteri giyer (iki cihaz da
+		// BIRBIRININ karakterini gorur). Bot macinda OnlineMenu'de secilen.
+		var vsOpponentChar:String = backend.Matchmaking.opponentCharacter;
+		if(vsOpponentChar == null || vsOpponentChar.length == 0)
+			vsOpponentChar = backend.BotDuel.opponentCharacter;
+		if(vsOpponentChar == null || vsOpponentChar.length == 0) vsOpponentChar = SONG.player2;
+		// Ayni karakter olmasin: VS'de taraflar AYRI gorunmeli.
+		// NOT: rivalActive burada HENUZ set edilmemis (setupRival() cok daha
+		// sonra cagriliyor), bu yuzden dogrudan kaynaklara bakiyoruz.
+		var vsMode:Bool = (backend.BotDuel.active || backend.Matchmaking.roomCode != null);
+		if(vsMode && vsOpponentChar == SONG.player1)
+			vsOpponentChar = 'dad';
+		dad = new Character(0, 0, vsOpponentChar);
 		startCharacterPos(dad, true);
 		dadGroup.add(dad);
 
@@ -1801,6 +1822,14 @@ class PlayState extends MusicBeatState
 		// Rakip skorunu tazele (bot ilerler / online skor cekilir)
 		updateRival(elapsed);
 
+		// VS macinda puan carpani ISABET ORANINA gore her karede guncellenir
+		if(rivalActive)
+		{
+			var accNow:Float = ratingPercent;
+			if(Math.isNaN(accNow)) accNow = 0;
+			scoreMultiplier = backend.ScoreMultiplier.forAccuracy(accNow);
+		}
+
 		if(botplayTxt != null && botplayTxt.visible) {
 			botplaySine += 180 * elapsed;
 			botplayTxt.alpha = 1 - Math.sin((Math.PI * botplaySine) / 180);
@@ -2877,7 +2906,9 @@ class PlayState extends MusicBeatState
 					// Kullanici DEVAM'a basinca MainMenuState'e gidilir.
 					transitioning = true;
 					canResync = false;
-					openSubState(new substates.MatchResultSubState(songScore, rivalScoreFinal, rivalLabel));
+					var accFinal:Float = ratingPercent;
+					if(Math.isNaN(accFinal)) accFinal = 0;
+					openSubState(new substates.MatchResultSubState(songScore, rivalScoreFinal, rivalLabel, accFinal));
 					return true;
 				}
 
@@ -3595,8 +3626,6 @@ class PlayState extends MusicBeatState
 
 		if(!rivalActive) return;
 
-		// VS macinda puanlar X2
-		scoreMultiplier = 2;
 
 		// MOBIL OKUNURLUK: HUD kamerasi 1280x720 ama telefon ekrani ~360 dp.
 		// 22 px yazi telefonda ~6 px'e duser (okunamaz). 34 + kalin outline.

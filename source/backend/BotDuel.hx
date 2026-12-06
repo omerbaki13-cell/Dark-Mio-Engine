@@ -20,6 +20,19 @@ package backend;
 class BotDuel
 {
 	public static var difficulty:String = 'iyi';
+
+	/**
+	 * VS macinda SOL tarafta (dad) gorunecek RAKIP karakteri.
+	 * null/bos ise sarkinin kendi player2'si kullanilir.
+	 * Kullanici: "birisi rakip birisi bf olcak" -> boylece iki taraf
+	 * farkli karakter olur ve birbirine karsi oynuyor gorunur.
+	 */
+	public static var opponentCharacter:String = null;
+
+	public static function setOpponent(name:String):Void
+	{
+		opponentCharacter = (name != null && name.length > 0) ? name : null;
+	}
 	public static var active:Bool = false;
 
 	/** Şarkıdaki toplam normal nota sayısı */

@@ -48,6 +48,11 @@ class Matchmaking
 	public static var song:String = null;
 	public static var diff:Int = 0;
 	public static var bothReady:Bool = false;
+	// Karakterler: herkes kendi karakterini bildirir, rakip onu gorur.
+	public static var hostChar:String = null;
+	public static var guestChar:String = null;
+	/** Karsi tarafin karakteri (SOL/dad tarafinda cizilir). */
+	public static var opponentCharacter:String = null;
 
 	/** Ağ işlemi sürüyor mu (buton kilidi için) */
 	public static var busy:Bool = false;
@@ -235,16 +240,19 @@ class Matchmaking
 	}
 
 	/** Host sarkiyi/zorlugu sunucuya yazar (iki taraf ayni sarkiyi oynasin). */
-	public static function sendConfig(songName:String, difficulty:Int):Void
+	public static function sendConfig(songName:String, difficulty:Int, character:String = null):Void
 	{
-		if(roomCode == null || !isHost) return;
-		song = songName;
-		diff = difficulty;
+		if(roomCode == null) return;
+		if(isHost)
+		{
+			song = songName;
+			diff = difficulty;
+		}
 		Thread.create(function() {
 			try
 			{
 				post('/room/' + roomCode + '/config',
-					{user: me(), song: songName, diff: difficulty}, null);
+					{user: me(), song: isHost ? songName : null, diff: isHost ? difficulty : 0, character: character}, null);
 			}
 			catch(e:Dynamic) {}
 		});
@@ -344,6 +352,10 @@ class Matchmaking
 						if(r.song != null) song = Std.string(r.song);
 						var d:Null<Int> = Std.parseInt(Std.string(r.diff));
 						if(d != null) diff = d;
+						// Rakibin karakterini al (ben host isem misafirin, degilsem hostun)
+						var theirsChar:Dynamic = isHost ? r.guest_char : r.host_char;
+						if(theirsChar != null && Std.string(theirsChar).length > 0)
+							opponentCharacter = Std.string(theirsChar);
 						bothReady = (r.host_ready == true && r.guest_ready == true);
 						if(r.start_at != null)
 						{
@@ -373,6 +385,9 @@ class Matchmaking
 		song = null;
 		diff = 0;
 		bothReady = false;
+		hostChar = null;
+		guestChar = null;
+		opponentCharacter = null;
 		status = null;
 		guestName = null;
 		if(code != null)

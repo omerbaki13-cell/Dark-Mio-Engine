@@ -24,6 +24,7 @@ class MatchResultSubState extends MusicBeatSubstate
 	var rivalName:String;
 	var won:Bool;
 	var drawn:Bool;
+	var accuracy:Float = 0;
 
 	var panel:FlxSprite;
 	var title:FlxText;
@@ -34,7 +35,7 @@ class MatchResultSubState extends MusicBeatSubstate
 
 	var lock:Float = 0.6;
 
-	public function new(playerScore:Int, rivalScore:Int, rivalName:String)
+	public function new(playerScore:Int, rivalScore:Int, rivalName:String, accuracy:Float = 0)
 	{
 		super();
 		controls.isInSubstate = true;
@@ -44,6 +45,7 @@ class MatchResultSubState extends MusicBeatSubstate
 		this.rivalName = (rivalName == null || rivalName.length == 0) ? 'RAKİP' : rivalName;
 		this.won = playerScore > rivalScore;
 		this.drawn = playerScore == rivalScore;
+		this.accuracy = accuracy;
 
 		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
 		bg.alpha = 0.88;
@@ -88,7 +90,8 @@ class MatchResultSubState extends MusicBeatSubstate
 		var lines:Array<String> = [];
 		if(BotDuel.totalNotes > 0)
 			lines.push('BOT ZORLUĞU: ' + BotDuel.label(BotDuel.difficulty));
-		lines.push('PUANLAR X2 UYGULANDI');   // VS maci
+		// Isabet oranina gore carpan (kullanici tablosu)
+		lines.push('ÇARPAN: ' + backend.ScoreMultiplier.describe(accuracy));
 		detail.text = lines.join('     |     ');
 
 		contTxt = new FlxText(240, 512, 800, 'DEVAM  ->', 30);

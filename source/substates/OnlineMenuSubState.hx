@@ -73,6 +73,10 @@ class OnlineMenuSubState extends MusicBeatSubstate
 	// Kurulum
 	var setSong:FlxText;
 	var setDiff:FlxText;
+	// Karakter secimi: biri BF biri RAKIP olacak (birbirine karsi)
+	var setChar:FlxText;
+	var VS_CHARS:Array<String> = [];
+	var charIdx:Int = 0;
 	var readyBtn:FlxSprite; var readyTxt:FlxText;
 	var gcBtn:FlxSprite; var gcTxt:FlxText;
 
@@ -255,9 +259,14 @@ class OnlineMenuSubState extends MusicBeatSubstate
 
 	function buildSetup():Void
 	{
-		setSong = txt(210, 176, 860, '', 30, FlxColor.WHITE);
-		setDiff = txt(210, 232, 860, '', 24, CYAN);
-		txt(210, 286, 860, '< > ile değiştir', 17, DIM);
+		setSong = txt(210, 168, 860, '', 28, FlxColor.WHITE);
+		setDiff = txt(210, 212, 860, '', 24, CYAN);
+		setChar = txt(210, 252, 860, '', 24, 0xFFFF9CE0);
+		txt(210, 292, 860, 'DOKUN ile değiştir', 16, DIM);
+
+		// VS icin uygun karakterler (bf ve rakip karakterleri)
+		VS_CHARS = ['bf', 'dad', 'pico', 'spooky', 'monster', 'senpai', 'spirit',
+			'tankman', 'nene', 'darnell', 'mom', 'parents-christmas', 'monster-christmas'];
 
 		var bw:Float = 300;
 		var bg2:Float = 20;
@@ -280,7 +289,7 @@ class OnlineMenuSubState extends MusicBeatSubstate
 		}
 		var texts:Array<FlxText> = [botTxt, botSub, friendTxt, friendSub, diffNote,
 			codePrompt, statusTxt, lobbyCode, lobbyInfo, lobbyHint,
-			setSong, setDiff, gcTxt, readyTxt, delTxt];
+			setSong, setDiff, setChar, gcTxt, readyTxt, delTxt];
 		for(t in texts) if(t != null) t.visible = false;
 		for(t in diffTxts) t.visible = false;
 		for(t in padTxts) t.visible = false;
@@ -343,6 +352,7 @@ class OnlineMenuSubState extends MusicBeatSubstate
 			sub.text = 'MAÇ KURULUMU';
 			setSong.visible = true;
 			setDiff.visible = true;
+			setChar.visible = true;
 			showCard(gcBtn); gcTxt.visible = true;
 			showCard(readyBtn); readyTxt.visible = true;
 			refreshSetup();
@@ -394,6 +404,10 @@ class OnlineMenuSubState extends MusicBeatSubstate
 		if(dl == null || dl.length == 0) dl = ['Normal'];
 		if(diffIdx >= dl.length) diffIdx = 0;
 		setDiff.text = 'ZORLUK:  ' + dl[diffIdx];
+
+		// Karakter: sen BF'sin, karsi taraf secili karakter olacak
+		if(charIdx >= VS_CHARS.length) charIdx = 0;
+		setChar.text = 'KARAKTERİN: bf     vs     RAKİP: ' + VS_CHARS[charIdx];
 	}
 
 	// ===============================================================
@@ -621,6 +635,13 @@ class OnlineMenuSubState extends MusicBeatSubstate
 				refreshSetup();
 				lock = 0.06;
 			}
+			else if(touched(setChar))
+			{
+				sound('scrollMenu');
+				charIdx = (charIdx + 1) % Std.int(Math.max(1, VS_CHARS.length));
+				refreshSetup();
+				lock = 0.06;
+			}
 			else if(touched(gcBtn) || touched(gcTxt))
 			{
 				sound('scrollMenu');
@@ -635,8 +656,12 @@ class OnlineMenuSubState extends MusicBeatSubstate
 					// ARKADAS MACI: host sarki/zorlugu sunucuya yazar, sonra
 					// iki taraf da hazir isareti gonderir. Ikisi hazir olunca
 					// sunucu start_at verir -> AYNI sarki oynanir.
+					var myOpp:String = VS_CHARS[charIdx];
+					backend.BotDuel.setOpponent(myOpp);
 					if(Matchmaking.isHost)
-						Matchmaking.sendConfig(songNames[songIdx], diffIdx);
+						Matchmaking.sendConfig(songNames[songIdx], diffIdx, myOpp);
+					else
+						Matchmaking.sendConfig('', 0, myOpp);   // konuk sadece karakterini bildirir
 					Matchmaking.sendReady(true);
 					readyTxt.text = 'BEKLENİYOR...';
 					lock = 0.5;
