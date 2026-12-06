@@ -558,14 +558,14 @@ class OnlineMenuSubState extends MusicBeatSubstate
 			if(touched(setSong))
 			{
 				sound('scrollMenu');
-				songIdx = (songIdx + 1) % Math.max(1, songNames.length);
+				songIdx = (songIdx + 1) % Std.int(Math.max(1, songNames.length));
 				refreshSetup();
 				lock = 0.06;
 			}
 			else if(touched(setDiff))
 			{
 				sound('scrollMenu');
-				diffIdx = (diffIdx + 1) % Math.max(1, dl.length);
+				diffIdx = (diffIdx + 1) % Std.int(Math.max(1, dl.length));
 				refreshSetup();
 				lock = 0.06;
 			}
