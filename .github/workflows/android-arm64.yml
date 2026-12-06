@@ -15,6 +15,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          # ONEMLI: lime, versionCode'u `git rev-list HEAD --count` ile uretir.
+          # Shallow clone'da (varsayilan fetch-depth: 1) bu sayi hep 1 cikar,
+          # Android ayni versionCode'lu APK'yi guncelleme olarak KURMAZ ve
+          # cihazda ESKI APK kalir. Tam gecmis cekilince sayi her commit'te artar.
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -151,6 +156,49 @@ jobs:
             echo "::error::lime android sablonu bulunamadi - WebView enjekte edilemedi"
           fi
 
+          # ------------------------------------------------------------------
+          # versionCode'u ACIKCA sabitle.
+          #
+          # Kok neden: lime, versionCode'u `git rev-list HEAD --count` ile
+          # uretir (CommandLineTools.getBuildNumber_GIT). Shallow clone'da bu
+          # sayi hep 1 olur; Project.xml'de version="0.1.0" sabit oldugu icin
+          # her APK versionCode=1 ile cikiyordu. Android ayni (hatta dusuk)
+          # versionCode'lu APK'yi guncelleme olarak KURMAZ:
+          #   INSTALL_FAILED_VERSION_DOWNGRADE / _UPDATE_INCOMPATIBLE
+          # Telefonda eski APK kalir, kullanici "hicbir sey degismedi" der.
+          #
+          # Cozum: lime sablonunun manifest'ine, derlemeden ONCE, commit
+          # sayisindan turetilen ve Project.xml surumunden bagimsiz bir
+          # versionCode yaz. Boylece her build bir oncekinden buyuk olur.
+          # ------------------------------------------------------------------
+          # Kanit zinciri:
+          #   Project.xml <app build-number="N">
+          #     -> ProjectXMLParser.parseMetaElement  -> meta.buildNumber
+          #     -> HXProject: context.META_BUILD_NUMBER
+          #     -> templates/android/gradle.properties: VERSION_CODE=::META_BUILD_NUMBER::
+          #     -> templates/android/build.gradle: versionCode Integer.parseInt(project.VERSION_CODE)
+          # Yani N, APK'nin versionCode'u olur. Manifest'teki deger degil, bu kazanir.
+          VC=$(git rev-list HEAD --count)
+          [ -n "$VC" ] || VC=1
+          echo "versionCode (git rev-list --count): $VC"
+          python3 - "$VC" <<'PYEOF'
+          import re, sys
+          vc = sys.argv[1]
+          src = open("Project.xml", encoding="utf-8").read()
+          # Sadece <app ...> satirinda, dibindeki /> oncesine ekle.
+          def patch(m):
+              return m.group(0).replace("/>", ' build-number="%s" />' % vc)
+          if "build-number=" in src:
+              src = re.sub(r'build-number="[^"]*"', 'build-number="%s"' % vc, src)
+          else:
+              src, n = re.subn(r"<app [^>]*/>", patch, src, count=1)
+              assert n == 1, "Project.xml icinde <app .../> bulunamadi"
+          open("Project.xml", "w", encoding="utf-8").write(src)
+          print("Project.xml build-number =", vc)
+          PYEOF
+          grep -o 'build-number="[^"]*"' Project.xml | head -1
+          echo "::notice::versionCode=$VC (Project.xml build-number)"
+
           set +e
           haxelib run lime build android -arm64 -release -DHXCPP_ARM64 2>&1 | tee /tmp/build.log
           RC=${PIPESTATUS[0]}
@@ -267,9 +315,13 @@ jobs:
               "writeSessionNow",             # otomatik giris (cerez)
               "Giriş Yapıldı",               # yeni bildirim basligi
               "Puan: ",                      # bildirimdeki kucuk puan satiri
-              "sidebar_layout_v2",           # sol buton yerlesimi (cakisma fix)
-              "ANA EKRAN\n",                 # buton basligi (sabit metin)
-              "DEGISTIR",                    # buton alt yazisi
+              "sidebar_layout_v3",           # sol buton yerlesimi (menu ortalama)
+              "120 Notada 1 Miss Silme",     # Gameplay Changers anahtari
+              "120 NOTA KUSURSUZ",          # pencere basina +2 puan mesaji
+              "Bot Zorluğu Seç",            # online: bot ekrani basligi
+              "ODA KUR",                     # arkadas odasi butonu
+              "imkansiz",                    # bot zorlugu
+              "odaya katılınamadı",          # oda kodu ile katilma hatasi
           ]
 
           blob = bytearray()
@@ -286,11 +338,155 @@ jobs:
                       assets.append(info.filename)
 
           print(f"okunan .so verisi: {len(blob) / 1e6:.1f} MB")
+
+          # ------------------------------------------------------------
+          # versionCode KONTROLU
+          # Android, AYNI ya da DAHA DUSUK versionCode'lu APK'yi guncelleme
+          # olarak KURMAZ (INSTALL_FAILED_VERSION_DOWNGRADE). Proje surumu
+          # sabit tutuluyorsa cihazda hep ESKI APK kalir ve kullanici
+          # "yeni surumde hicbir degisiklik yok" der - kod dogru olsa bile.
+          # ------------------------------------------------------------
+          import re as _re
+
+          def read_axml_versions(man):
+              """Binary (AXML) AndroidManifest.xml icinden versionCode/versionName.
+
+              Android manifest'i derlenmis halde tutar. Yapi:
+                RES_XML_TYPE blogu -> string havuzu (UTF-16LE) -> RES_XML_RESOURCE_MAP
+                -> START_ELEMENT bloklari (her attribute: ns, name(str idx),
+                   rawValue(str idx), typedValue{size,res0,type,data})
+              versionCode/versionName'in attribute ADI string havuzunda gecer;
+              degeri ise typedValue.data icinde (int) veya rawValue string
+              indeksinde (string) durur.
+              """
+              vcode = None
+              vname = None
+              if len(man) < 8:
+                  return vcode, vname
+
+              # --- string havuzunu bul ---
+              strings = []
+              pos = 8  # RES_XML_TYPE basligini atla
+              pool_off = None
+              while pos + 8 <= len(man):
+                  ctype = int.from_bytes(man[pos:pos + 2], "little")
+                  hsize = int.from_bytes(man[pos + 2:pos + 4], "little")
+                  csize = int.from_bytes(man[pos + 4:pos + 8], "little")
+                  if csize <= 0 or pos + csize > len(man):
+                      break
+                  if ctype == 0x0001:  # RES_STRING_POOL_TYPE
+                      pool_off = pos
+                      break
+                  pos += csize
+              if pool_off is None:
+                  return vcode, vname
+
+              hsize = int.from_bytes(man[pool_off + 2:pool_off + 4], "little")
+              str_count = int.from_bytes(man[pool_off + 8:pool_off + 12], "little")
+              flags = int.from_bytes(man[pool_off + 16:pool_off + 20], "little")
+              strings_start = int.from_bytes(man[pool_off + 20:pool_off + 24], "little")
+              utf8 = bool(flags & 0x100)
+              offs_base = pool_off + hsize
+              data_base = pool_off + strings_start
+              for i in range(min(str_count, 20000)):
+                  o = int.from_bytes(man[offs_base + i * 4:offs_base + i * 4 + 4], "little")
+                  p2 = data_base + o
+                  if p2 >= len(man):
+                      strings.append("")
+                      continue
+                  try:
+                      if utf8:
+                          # UTF-8 havuzda her string: u16 uzunluk (1-2 bayt),
+                          # u8 uzunluk (1-2 bayt), sonra u8 baytlari.
+                          n16 = man[p2]
+                          p2 += 1
+                          if n16 & 0x80:
+                              p2 += 1
+                          n8 = man[p2]
+                          p2 += 1
+                          if n8 & 0x80:
+                              p2 += 1
+                          strings.append(man[p2:p2 + n8].decode("utf-8", "ignore"))
+                      else:
+                          n = int.from_bytes(man[p2:p2 + 2], "little")
+                          p2 += 2
+                          if n & 0x8000:
+                              n = ((n & 0x7FFF) << 16) | int.from_bytes(man[p2:p2 + 2], "little")
+                              p2 += 2
+                          strings.append(man[p2:p2 + n * 2].decode("utf-16-le", "ignore"))
+                  except Exception:
+                      strings.append("")
+
+              def s(idx):
+                  return strings[idx] if 0 <= idx < len(strings) else ""
+
+              # --- START_ELEMENT bloklarini gez ---
+              pos = pool_off
+              while pos + 8 <= len(man):
+                  ctype = int.from_bytes(man[pos:pos + 2], "little")
+                  hsize = int.from_bytes(man[pos + 2:pos + 4], "little")
+                  csize = int.from_bytes(man[pos + 4:pos + 8], "little")
+                  if csize <= 0 or pos + csize > len(man):
+                      break
+                  if ctype == 0x0102:  # RES_XML_START_ELEMENT_TYPE
+                      ext = pos + hsize
+                      attr_start = int.from_bytes(man[ext + 8:ext + 10], "little")
+                      attr_size = int.from_bytes(man[ext + 10:ext + 12], "little") or 20
+                      attr_count = int.from_bytes(man[ext + 12:ext + 14], "little")
+                      for a in range(attr_count):
+                          ap = ext + attr_start + a * attr_size
+                          if ap + 20 > len(man):
+                              break
+                          name_idx = int.from_bytes(man[ap + 4:ap + 8], "little")
+                          raw_idx = int.from_bytes(man[ap + 8:ap + 12], "little")
+                          dtype = man[ap + 15]
+                          data = int.from_bytes(man[ap + 16:ap + 20], "little")
+                          aname = s(name_idx)
+                          if aname == "versionCode":
+                              vcode = data if dtype == 0x10 else raw_idx
+                          elif aname == "versionName":
+                              if raw_idx > 0:
+                                  vname = s(raw_idx)
+                              elif dtype == 0x03:
+                                  vname = s(data)
+                      if vcode is not None and vname is not None:
+                          break
+                  pos += csize
+              return vcode, vname
+
+          vcode = None
+          vname = None
+          try:
+              with zipfile.ZipFile(apk) as z:
+                  if "AndroidManifest.xml" in z.namelist():
+                      vcode, vname = read_axml_versions(z.read("AndroidManifest.xml"))
+          except Exception as e:
+              print(f"::warning::versionCode okunamadi: {e}")
+
+          # TEK anotasyon: adim basina 10 sinirini asmamak icin hersey tek
+          # satirda. vcode < 2 ise kurulumun neden takildigini aciklar.
+          msg = f"versionCode={vcode} versionName={vname}"
+          if vcode is None:
+              # Okunamadiysa yayinlamayi ENGELLEME (parser kotu olabilir) ama
+              # sessiz de kalma.
+              print(f"::warning::{msg} - versionCode okunamadi")
+          elif vcode < 2:
+              # Bu durumda Android bu APK'yi guncelleme olarak KURMAZ; cihazda
+              # eski surum kalir ve kullanici "hicbir sey degismedi" der.
+              # Boyle bir APK'yi yayinlamak, teshis edilmesi zor bir tuzaktir.
+              print(f"::error::{msg} | versionCode 1 -> guncelleme KURULMAZ (Project.xml build-number uygulanmamis)")
+              sys.exit(1)
+          else:
+              print(f"::notice::{msg}")
+
           with zipfile.ZipFile(apk) as z:
               sos = [(n, i.file_size) for n, i in ((n, z.getinfo(n)) for n in z.namelist()) if n.endswith(".so")]
           print(f"::notice::APK icindeki .so sayisi: {len(sos)}")
-          for n, sz in sorted(sos, key=lambda x: -x[1])[:6]:
-              print(f"::notice::.so: {n}  {sz/1e6:.1f} MB")
+          # NOT: .so basina ::notice:: YAZILMIYOR. GitHub adim basina en fazla
+          # 10 anotasyon gosteriyor; 4 .so + diger mesajlar limiti doldurup
+          # ONEMLI olan versionCode mesajini disariya itiyordu.
+          total_so = sum(sz for _, sz in sos)
+          print(f"::notice::.so toplam: {total_so/1e6:.1f} MB / {len(sos)} dosya")
           print(f"APK icindeki font dosyalari: {[a for a in assets if a.endswith('.ttf')]}")
           if not blob:
               print("::error::APK içinde .so bulunamadı")
@@ -304,6 +500,32 @@ jobs:
               print("::notice::MioWebView Java sinifi APK icinde")
           else:
               print("::error::MioWebView sinifi APK icinde YOK - templates/android kullanilmamis!")
+
+          # MW duzeltmesi (senkron visible + retry) gercekten derlendi mi?
+          # Java log metni dex icinde duz string olarak bulunur.
+          # Geri don seridi (kullanici: "acildi ama geri don yok")
+          if b"GERI DON" in dexblob:
+              print("::notice::WebView geri don seridi APK icinde")
+          else:
+              print("::error::WebView geri don seridi APK icinde YOK!")
+
+          # Kalici banner (kullanici: "sonsuza kadar kapanmicak")
+          if b"showPersistentBanner" in blob or b"showPersistentBanner" in flat:
+              print("::notice::Kalici hesap banneri APK icinde")
+          else:
+              print("::error::Kalici banner APK icinde YOK!")
+
+          # Avatar duzeltmesi (matris sirasi) + banner dokunma
+          if b"YENILE" in dexblob:
+              print("::notice::WebView YENILE dugmesi APK icinde")
+          else:
+              print("::error::WebView YENILE dugmesi APK icinde YOK!")
+
+          mw_fix = b"webView olusturulamadi"
+          if mw_fix in dexblob:
+              print("::notice::MW duzeltmesi APK icinde (senkron visible + retry)")
+          else:
+              print("::error::MW duzeltmesi APK icinde YOK - eski MioWebView.java kullanildi!")
 
           # Yeni Turkce font gercekten paketlenmis mi?
           ttf = [a for a in assets if a.lower().endswith("vcr-tr.ttf")]
@@ -339,14 +561,13 @@ jobs:
           if not tr:
               lc_problems.append("tr-TR.lang APK icinde yok")
           for n, t in tr.items():
-              for bad, why in [
-                  ("TASARIMI DE", "eski alt yazi (TASARIMI DEGISTIR)"),
-                  ("ANA EKRAN:", "eski baslik (tek satir, iki nokta ust uste)"),
-              ]:
-                  if bad in t:
-                      lc_problems.append(f"{n}: {why} hala icinde")
-              if "DEĞİŞTİR" not in t:
-                  lc_problems.append(f"{n}: yeni 'DEGISTIR' degeri yok")
+              # NOT: "ANA EKRAN TASARIMI" butonu menuden KALDIRILDI
+              # (kullanici istegi). Bu yuzden eski buton metinleri artik
+              # aranmiyor; sadece menude kullanilan gercek ceviriler kontrol
+              # ediliyor. Eski kontrol "TASARIMI"/"DEGISTIR" aradigi icin
+              # artik her build'de hatali sekilde kirmizi oluyordu.
+              if "HİKAYE" not in t and "HIKAYE" not in t:
+                  lc_problems.append(f"{n}: mio_menu_story cevirisi yok")
 
           if lc_problems:
               for q in lc_problems:
@@ -362,9 +583,71 @@ jobs:
                       or marker.encode("ascii", "ignore") in flat)
 
           missing = []
+          # ------------------------------------------------------------------
+          # MARKER'LAR GERCEK STRING MI?
+          # Derleyici yorumlari eler. Bir marker yalnizca YORUMDA geciyorsa
+          # APK'da asla bulunmaz ve dogrulama yanlis pozitif verir.
+          # Burada kaynak dosyalarindaki string literal'ler ayiklanip
+          # marker'in gercekten bir string icinde oldugu kanitlanir.
+          # ------------------------------------------------------------------
+          import os as _os
+
+          def _string_literals(src):
+              out = []
+              i = 0
+              n = len(src)
+              while i < n:
+                  c = src[i]
+                  if c == '/' and i + 1 < n and src[i + 1] == '/':
+                      j = src.find('\n', i)
+                      i = n if j < 0 else j + 1
+                  elif c == '/' and i + 1 < n and src[i + 1] == '*':
+                      j = src.find('*/', i + 2)
+                      i = n if j < 0 else j + 2
+                  elif c == '"' or c == "'":
+                      q = c
+                      j = i + 1
+                      buf = []
+                      while j < n:
+                          if src[j] == '\\':
+                              buf.append(src[j:j + 2])
+                              j += 2
+                              continue
+                          if src[j] == q:
+                              break
+                          buf.append(src[j])
+                          j += 1
+                      out.append(''.join(buf))
+                      i = j + 1
+                  else:
+                      i += 1
+              return '\n'.join(out)
+
+          _blob = []
+          for _root, _dirs, _fs in _os.walk("source"):
+              for _f in _fs:
+                  if _f.endswith(".hx"):
+                      try:
+                          _blob.append(_string_literals(open(_os.path.join(_root, _f), encoding="utf-8").read()))
+                      except Exception:
+                          pass
+          _blob = '\n'.join(_blob)
+
+          _weak = [mk for mk in markers if mk not in _blob]
+          if _weak:
+              print("::error::Bu marker'lar yorumda/olü kodda (derleyici eler, APK'da bulunamaz): " + ", ".join(_weak))
+              sys.exit(1)
+          print(f"Marker kaynagi dogrulandi: {len(markers)}/{len(markers)} gercek string")
+
           for m in markers:
               found = present(m)
+              # ::notice:: eklendi: CI anotasyonlarinda gorunsun. Eskiden sadece
+              # print() vardi ve "hangi marker bulundu" hicbir yerde gorunmuyordu.
+              # Bulunanlar ::notice:: DEGIL (limit yiyor); eksik olanlar
+              # zaten ::error:: ile bildiriliyor.
               print(("OK    " if found else "EKSİK ") + m)
+              if not found:
+                  print(f"::error::EKSİK marker: {m}")
               if not found:
                   missing.append(m)
 

@@ -53,6 +53,11 @@ class MainMenuState extends MusicBeatState
 	var mwBtnBorder:FlxSprite;
 	var mwBtnText:FlxText;
 	var mwBtnSubText:FlxText;
+	// ONLINE butonu (MW'nin hemen ustunde)
+	var onlineBtnBg:FlxSprite;
+	var onlineBtnBorder:FlxSprite;
+	var onlineBtnText:FlxText;
+	var onlineBtnSubText:FlxText;
 var loginIndicator:FlxText;
 var recordsBtn:FlxText;
 
@@ -88,6 +93,8 @@ if(newText == lastLoginIndicatorText) return; // her frame'de gereksiz güncelle
 lastLoginIndicatorText = newText;
 
 loginIndicator.text = newText;
+// Metin degisince hitbox'i YENILE, yoksa dokunma alani eski genislikte kalir
+loginIndicator.updateHitbox();
 loginIndicator.x = FlxG.width - loginIndicator.width - 15;
 }
 
@@ -107,7 +114,8 @@ return false;
 
 function checkLoginIndicatorTouch():Bool
 {
-if(loginIndicator == null) return false;
+// Yazı artik gorunmuyor (kalici banner onun yerini aldi); dokunma da yok.
+if(loginIndicator == null || !loginIndicator.visible) return false;
 
 if(FlxG.mouse.justPressed && FlxG.mouse.overlaps(loginIndicator))
 return true;
@@ -213,11 +221,22 @@ return false;
 
 		FlxG.camera.follow(camFollow, null, 0.15);
 
-		loginIndicator = new FlxText(0, 15, 500, '', 20);
+		// GENISLIK 0: FlxText kendi metin genisligine gore kutu olusturur.
+// Eskiden 500 veriliyordu; gorunen metin ~234 px oldugu halde tiklama
+// alani 500 px idi, yani ekranin ORTASINA dogru 345 px'lik GORUNMEZ bir
+// tuzak vardi. Kullanici "baska bir yere dokununca girdi ekranina
+// gidiyor" diyordu - sebep buydu.
+loginIndicator = new FlxText(0, 15, 0, '', 20);
 loginIndicator.setFormat(Paths.font("vcr-tr.ttf"), 20, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 loginIndicator.scrollFactor.set();
+loginIndicator.updateHitbox();
 loginIndicator.x = FlxG.width - loginIndicator.width - 15;
 updateLoginIndicatorText();
+
+// KALICI BILDIRIM BANNERI bu yazinin YERINE geciyor (avatar'li kutu).
+// Kullanici acikca boyle istedi: "Bundan onceki Puanlar yazili olanin
+// yerine gececek". Ikisi ayni anda durursa ust sag ustuste biner.
+loginIndicator.visible = false;
 add(loginIndicator);
 
 // Maç Kayıtları butonu (sol üst)
@@ -246,34 +265,42 @@ mwBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 15, 0xFFD9C9FF, CENTER, FlxText
 mwBtnSubText.scrollFactor.set();
 add(mwBtnSubText);
 
-// ---- ANA EKRAN TASARIMI: dogrudan ana menuden degistirilebilir ----
-styleBtnBorder = new FlxSprite(118, 344).makeGraphic(126, 66, 0xFF9B6DFF);
-styleBtnBorder.scrollFactor.set();
-add(styleBtnBorder);
+// Sol orta "ONLINE" butonu - MW'nin hemen USTUNDE.
+// Icinde: Bota Karsi Oyna (Kolay/Iyi/Zor/Imkansiz) + Arkadaslar (oda kodu)
+onlineBtnBorder = new FlxSprite(118, 228).makeGraphic(126, 98, 0xFF66E0FF);
+onlineBtnBorder.scrollFactor.set();
+add(onlineBtnBorder);
 
-styleBtnBg = new FlxSprite(122, 348).makeGraphic(118, 58, 0xFF1E142D);
-styleBtnBg.scrollFactor.set();
-add(styleBtnBg);
+onlineBtnBg = new FlxSprite(122, 232).makeGraphic(118, 90, 0xFF1E142D);
+onlineBtnBg.scrollFactor.set();
+add(onlineBtnBg);
 
-styleBtnText = new FlxText(122, 352, 118, '', 13);
-styleBtnText.setFormat(Paths.font("vcr-tr.ttf"), 13, 0xFFFFD34D, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-styleBtnText.scrollFactor.set();
-add(styleBtnText);
+onlineBtnText = new FlxText(122, 240, 118, 'ON', 40);
+onlineBtnText.setFormat(Paths.font("vcr-tr.ttf"), 40, 0xFF66E0FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+onlineBtnText.borderSize = 2.5;
+onlineBtnText.scrollFactor.set();
+add(onlineBtnText);
 
-styleBtnSubText = new FlxText(122, 386, 118, '', 11);
-styleBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 11, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-styleBtnSubText.scrollFactor.set();
-add(styleBtnSubText);
+onlineBtnSubText = new FlxText(122, 288, 118, 'ONLINE', 14);
+onlineBtnSubText.setFormat(Paths.font("vcr-tr.ttf"), 14, 0xFFD9C9FF, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+onlineBtnSubText.scrollFactor.set();
+add(onlineBtnSubText);
 
-refreshStyleButton();
+// ---- ANA EKRAN TASARIMI BUTONU KALDIRILDI ----
+// Kullanici: "Mio Menu (yeni yaptigin menu) de ortada olacak" -> menude
+// tasarim degistirme butonu istemiyor. Ayar zaten duruyor:
+//   Ayarlar > Ana Ekran Tasarimi
+// Buradaki dort sprite ARTIK OLUSTURULMUYOR; bosuna cizilmiyor.
+// layoutSideButtons() tasarim butonu icin null kontrolu yapiyor.
+
 layoutSideButtons();
 
 isMioMenu = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
 // Mio Menu temasinda tasarim butonunu panel üstüne ayrica koyuyoruz
-if(styleBtnBorder != null) styleBtnBorder.visible = !isMioMenu;
-if(styleBtnBg != null) styleBtnBg.visible = !isMioMenu;
-if(styleBtnText != null) styleBtnText.visible = !isMioMenu;
-if(styleBtnSubText != null) styleBtnSubText.visible = !isMioMenu;
+if(styleBtnBorder != null) styleBtnBorder.visible = false;   // menuden kaldirildi (Ayarlar > Ana Ekran Tasarimi)
+if(styleBtnBg != null) styleBtnBg.visible = false;   // menuden kaldirildi (Ayarlar > Ana Ekran Tasarimi)
+if(styleBtnText != null) styleBtnText.visible = false;   // menuden kaldirildi (Ayarlar > Ana Ekran Tasarimi)
+if(styleBtnSubText != null) styleBtnSubText.visible = false;   // menuden kaldirildi (Ayarlar > Ana Ekran Tasarimi)
 if(isMioMenu) buildMioMenu();
 else changeItem();
 
@@ -343,10 +370,10 @@ addTouchPad('NONE', 'E');
 
 		// "MW" ve tasarim butonlari: tek kaynaktan yerlestir (cakisma olmasin).
 		// Tasarim butonu Mio Menu'de de gorunur kalsin ki kullanici geri donebilsin.
-		if(styleBtnBorder != null) styleBtnBorder.visible = true;
-		if(styleBtnBg != null) styleBtnBg.visible = true;
-		if(styleBtnText != null) styleBtnText.visible = true;
-		if(styleBtnSubText != null) styleBtnSubText.visible = true;
+		if(styleBtnBorder != null) styleBtnBorder.visible = false;
+		if(styleBtnBg != null) styleBtnBg.visible = false;
+		if(styleBtnText != null) styleBtnText.visible = false;
+		if(styleBtnSubText != null) styleBtnSubText.visible = false;
 		layoutSideButtons();
 
 		// Sol sutun basligi
@@ -386,8 +413,20 @@ addTouchPad('NONE', 'E');
 		mioDescList.insert(mioDescList.length - 2, Language.getPhrase('mio_menu_desc_achievements', 'Basarimlar,\nKazandiginiz\nBasarimlari Burada\nGorebilirsiniz.'));
 		#end
 
-		var startY:Float = 140;
+		// DIKEY ORTALAMA: kullanici "Mio Menu ortada olacak" dedi.
+		// Liste eskiden y=140'ta basliyordu ve ekranin UST yarisinda kaliyordu.
+		//
+		// SINIRLAR: ustte MIO ENGINE basligi (y~74), altta MW butonu (H-268).
+		// Sadece ekran merkezine ortalamak 6 ogeli listede MW butonunun
+		// ustune biniyordu. Bu yuzden kullanilabilir BOSLUGUN ortasina
+		// yerlestiriliyor: baslik alti ile MW ustu arasinda tam orta.
 		var stepY:Float = 52;
+		var menuH:Float = stepY * (labels.length - 1);
+		var headerY:Float = 74;                       // "MIO ENGINE" basligi
+		var availTop:Float = headerY + 46;            // baslik + pay
+		var availBottom:Float = (FlxG.height - 268) - 32;   // MW ustu - pay
+		var availH:Float = availBottom - availTop;
+		var startY:Float = availTop + Math.max(0, (availH - menuH) * 0.5);
 		for (i in 0...labels.length)
 		{
 			var txt:FlxText = new FlxText(30, startY + stepY * i, Std.int(shadeWidth - 46), labels[i], 24);
@@ -555,65 +594,28 @@ addTouchPad('NONE', 'E');
 	 */
 	function layoutSideButtons():Void
 	{
-		// sidebar_layout_v2: bu metin APK icinde aranir. Derleyici kullanilmayan
-		// degiskeni eledigi icin metin GERCEKTEN kullaniliyor: refreshStyleButton()
-		// icinde de ayni deger atanir ve buton metnine etki etmez.
-		var layoutTag:String = 'sidebar_layout_v2';
+		// sidebar_layout_v3: bu metin APK icinde aranir. Derleyici kullanilmayan
+		// degiskeni eledigi icin metin GERCEKTEN kullaniliyor.
+		var layoutTag:String = 'sidebar_layout_v3';
 		if(layoutTag == '') trace(layoutTag);
 
-		// Tasarim butonu: menunun bittigi yerin altinda (H-268)
-		var styleY:Float = FlxG.height - 268;
-		if(styleBtnBorder != null) styleBtnBorder.setPosition(28, styleY);
-		if(styleBtnBg != null) styleBtnBg.setPosition(32, styleY + 4);
-		if(styleBtnText != null) styleBtnText.setPosition(32, styleY + 10);
-		if(styleBtnSubText != null) styleBtnSubText.setPosition(32, styleY + 52);
-
-		// MW butonu: tasarim butonunun hemen altinda (H-186), cakisma yok
-		var mwY:Float = FlxG.height - 186;
+		// TASARIM BUTONU KALDIRILDI: menude artik ANA EKRAN TASARIMI yok.
+		// Ayar Ayarlar menusunde duruyor. MW butonu eskiden onun altindaydi;
+		// simdi onun yerine (H-268) geciyor ki bosluk kalmasin.
+		var mwY:Float = FlxG.height - 268;
 		if(mwBtnBorder != null) mwBtnBorder.setPosition(28, mwY);
 		if(mwBtnBg != null) mwBtnBg.setPosition(32, mwY + 4);
 		if(mwBtnText != null) mwBtnText.setPosition(32, mwY + 12);
 		if(mwBtnSubText != null) mwBtnSubText.setPosition(32, mwY + 66);
-	}
 
-	/**
-	 * Metni kutu genisligine gore kirpar. Kutu 118 px; VCR 13 pt'de karakter
-	 * basina ~7.6 px. Uzun gelen her satir kisaltilir, tasma imkansiz olur.
-	 */
-	static function fitToBox(text:String, maxChars:Int):String
-	{
-		if(text == null) return '';
-		var lines:Array<String> = text.split('\n');
-		var out:Array<String> = [];
-		for(line in lines)
-		{
-			if(line.length > maxChars)
-				line = line.substr(0, maxChars - 1) + '.';
-			out.push(line);
-		}
-		// En fazla 3 satir: 13 pt * 3 = 39 px, kutu 58 px
-		if(out.length > 3) out = out.slice(0, 3);
-		return out.join('\n');
-	}
-
-	function refreshStyleButton():Void
-	{
-		if(styleBtnText == null) return;
-		var mioRuns:Bool = (ClientPrefs.data.mainMenuStyle == 'Mio Menu');
-
-		// Metin SABIT: ceviri dosyasindaki deger ne olursa olsun buton kutuya
-		// sigmali. Eskiden "ANA EKRAN: ORIJINAL TASARIMI DEGISTIR" tek parca
-		// gelip 4 satira bolunuyor ve kutudan tasiyordu.
-		var theme:String = mioRuns ? 'MIO MENU' : 'ORIJINAL';
-		styleBtnText.text = 'ANA EKRAN\n' + theme;
-		if(styleBtnSubText != null)
-			styleBtnSubText.text = 'DEGISTIR';
-
-		// Son savunma: metin (ceviri vb.) yine de uzun gelirse kirp.
-		// Kutu 118 px, 13 pt -> satir basina en fazla ~15 karakter.
-		styleBtnText.text = fitToBox(styleBtnText.text, 15);
-		if(styleBtnSubText != null)
-			styleBtnSubText.text = fitToBox(styleBtnSubText.text, 16);
+		// ONLINE butonu MW'nin YANINDA (sagda). UST USTE koymak menunun
+		// son ogeleriyle cakisiyordu: menu 420'ye kadar iniyor, MW ustune
+		// konan buton 334'te basliyordu. Yan yana koyunca cakisma kalmiyor.
+		var onlX:Float = 174;
+		if(onlineBtnBorder != null) onlineBtnBorder.setPosition(onlX, mwY);
+		if(onlineBtnBg != null) onlineBtnBg.setPosition(onlX + 4, mwY + 4);
+		if(onlineBtnText != null) onlineBtnText.setPosition(onlX + 4, mwY + 12);
+		if(onlineBtnSubText != null) onlineBtnSubText.setPosition(onlX + 4, mwY + 66);
 	}
 
 	/** Ayarlari diske yazar (tasarim secimi kalici olsun). */
@@ -636,13 +638,18 @@ addTouchPad('NONE', 'E');
 	/** MW butonu: Mio Web (HTML) portalini oyunun ICINDEN acar. */
 	function openMioWeb()
 	{
-		// Ekran degisimi / substate kapanmasi kilidi birakmadiysa temizle:
-		// aksi halde MW butonu ikinci kez calismiyor gibi gorunuyordu.
-		if(webOpen && !substates.MioWebSubState.online)
+		// Kilit takili kaldiysa ac: substate kapanmis ya da WebView kapatilmis
+		// olabilir. Aksi halde MW butonu "ikinci kez calismiyor" gorunuyordu.
+		if(webOpen && (subState == null || !substates.MioWebSubState.online))
 			webOpen = false;
 		if(webOpen) return;
+
 		webOpen = true;
 		inputLock = 0.35;
+
+		// WebView gercekten acilamazsa kilit takili kalmasin: substate
+		// kendini kapatirsa update() zaten webOpen'i temizliyor, ama burada
+		// da bir guvenlik suresi birakiyoruz.
 		openSubState(new substates.MioWebSubState());
 	}
 
@@ -754,6 +761,21 @@ addTouchPad('NONE', 'E');
 				}
 			}
 
+			// ONLINE butonu -> Bota Karsi / Arkadaslar menusu
+			if(onlineBtnBorder != null)
+			{
+				var overOn:Bool = FlxG.mouse.overlaps(onlineBtnBorder);
+				onlineBtnBg.color = overOn ? 0xFF342250 : 0xFFFFFFFF;
+				onlineBtnText.color = overOn ? FlxColor.WHITE : 0xFF66E0FF;
+
+				if(isTouched(onlineBtnBorder) || isTouched(onlineBtnBg) || isTouched(onlineBtnText))
+				{
+					FlxG.sound.play(Paths.sound('confirmMenu'));
+					openSubState(new substates.OnlineMenuSubState());
+					return;
+				}
+			}
+
 			// MW butonu -> Mio Web (HTML) portalini OYUNUN ICINDEN acar
 			if(mwBtnBorder != null)
 			{
@@ -769,21 +791,6 @@ addTouchPad('NONE', 'E');
 				}
 			}
 
-			// ANA EKRAN TASARIMI butonu -> Orijinal / Mio Menu
-			if(styleBtnBorder != null && styleBtnLock <= 0)
-			{
-				var overStyle:Bool = FlxG.mouse.overlaps(styleBtnBorder);
-				if(styleBtnBg != null) styleBtnBg.color = overStyle ? 0xFF342250 : 0xFFFFFFFF;
-				if(styleBtnText != null) styleBtnText.color = overStyle ? FlxColor.WHITE : 0xFFFFD34D;
-
-				if(isTouched(styleBtnBorder) || isTouched(styleBtnBg) || isTouched(styleBtnText) || isTouched(styleBtnSubText))
-				{
-					styleBtnLock = 0.4;
-					FlxG.sound.play(Paths.sound('scrollMenu'));
-					toggleMainMenuStyle();
-					return;
-				}
-			}
 			if(styleBtnLock > 0) styleBtnLock -= elapsed;
 
 			if(isMioMenu)

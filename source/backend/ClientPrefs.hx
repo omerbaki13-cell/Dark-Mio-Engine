@@ -84,6 +84,8 @@ import states.TitleState;
 		'botplay' => false,
 		'opponentplay' => false,
 		'infinitemode' => false,
+		// 120 notada 1 miss silme / miss yoksa +2 puan (Gameplay Changers)
+		'miss120' => false,
 	];
 
 	public var comboOffset:Array<Int> = [0, 0, 0, 0];

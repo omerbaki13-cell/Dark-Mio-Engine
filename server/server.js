@@ -587,6 +587,158 @@ app.get(['/board', '/panel'], (req, res) => {
 });
 app.use(express.static(path.join(__dirname, 'web'), { extensions: ['html'], index: ['index.html'] }));
 
+/* ------------------------- ONLINE ODA SISTEMI ----------------------- */
+/*
+ * Arkadas maclari: oda kodu (6 hane) ile eslesme.
+ * Tum durum surec icinde (RAM) tutulur; sunucu yeniden baslarsa odalar duser.
+ * Oyun karesini BLOKLAMAMAK icin istemci bu cagrilari ayri thread'de yapar.
+ *
+ *   POST /room                { user }              -> { code }
+ *   POST /room/:code/join     { user }              -> { ok, host }
+ *   POST /room/:code/start    { user }              -> { ok, start_at }
+ *   POST /room/:code/score    { user, score, misses, done }
+ *   POST /room/:code/leave    { user }
+ *   GET  /room/:code                                -> oda durumu
+ */
+
+const rooms = new Map();
+const ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 saat
+
+function roomCode() {
+  let code;
+  let guard = 0;
+  do {
+    code = String(Math.floor(100000 + Math.random() * 900000));
+    guard += 1;
+  } while (rooms.has(code) && guard < 50);
+  return code;
+}
+
+function newRoom(host) {
+  return {
+    code: null,
+    host,
+    guest: null,
+    host_score: 0,
+    guest_score: 0,
+    host_misses: 0,
+    guest_misses: 0,
+    start_at: null,
+    finished: false,
+    winner: null,
+    created: Date.now(),
+    updated: Date.now(),
+  };
+}
+
+function roomView(r) {
+  return {
+    code: r.code,
+    host: r.host,
+    guest: r.guest,
+    host_score: r.host_score,
+    guest_score: r.guest_score,
+    start_at: r.start_at,
+    finished: r.finished,
+    winner: r.winner,
+  };
+}
+
+// Eski odalari temizle (her istekte hafif bir supurme)
+function sweepRooms() {
+  const now = Date.now();
+  for (const [code, r] of rooms) {
+    if (now - r.updated > ROOM_TTL_MS || now - r.created > ROOM_TTL_MS) rooms.delete(code);
+  }
+}
+
+app.post('/room', rateLimit, asyncRoute(async (req, res) => {
+  sweepRooms();
+  const user = String((req.body || {}).user || '').slice(0, 24);
+  if (!user) return bad(res, 400, 'user gerekli');
+
+  const r = newRoom(user);
+  r.code = roomCode();
+  rooms.set(r.code, r);
+  res.json({ success: true, code: r.code });
+}));
+
+app.post('/room/:code/join', rateLimit, asyncRoute(async (req, res) => {
+  const code = String(req.params.code || '');
+  const user = String((req.body || {}).user || '').slice(0, 24);
+  const r = rooms.get(code);
+  if (!r) return bad(res, 404, 'Oda bulunamadi');
+  if (!user) return bad(res, 400, 'user gerekli');
+  if (r.host === user) return res.json({ success: true, ok: true, host: r.host, self: true });
+
+  r.guest = user;
+  r.updated = Date.now();
+  res.json({ success: true, ok: true, host: r.host });
+}));
+
+app.post('/room/:code/start', rateLimit, asyncRoute(async (req, res) => {
+  const code = String(req.params.code || '');
+  const r = rooms.get(code);
+  if (!r) return bad(res, 404, 'Oda bulunamadi');
+  if (!r.guest) return bad(res, 400, 'Rakip henuz katilmadi');
+
+  // Iki taraf da AYNI zamani alir: 3 saniye sonra basla.
+  if (!r.start_at) r.start_at = Date.now() + 3000;
+  r.updated = Date.now();
+  res.json({ success: true, ok: true, start_at: r.start_at });
+}));
+
+app.post('/room/:code/score', rateLimit, asyncRoute(async (req, res) => {
+  const code = String(req.params.code || '');
+  const body = req.body || {};
+  const user = String(body.user || '').slice(0, 24);
+  const score = Math.max(0, Math.min(99999999, Number(body.score) || 0));
+  const misses = Math.max(0, Math.min(99999, Number(body.misses) || 0));
+  const done = body.done === true;
+
+  const r = rooms.get(code);
+  if (!r) return bad(res, 404, 'Oda bulunamadi');
+
+  if (user === r.host) {
+    r.host_score = score;
+    r.host_misses = misses;
+  } else if (user === r.guest) {
+    r.guest_score = score;
+    r.guest_misses = misses;
+  } else {
+    return bad(res, 403, 'Bu odada degilsin');
+  }
+
+  if (done && r.guest && (r.host_score > 0 || r.guest_score > 0)) {
+    r.finished = r.host_score !== r.guest_score;
+    r.winner = r.host_score > r.guest_score ? r.host : r.guest_score > r.host_score ? r.guest : null;
+  }
+
+  r.updated = Date.now();
+  res.json({ success: true, ok: true });
+}));
+
+app.post('/room/:code/leave', rateLimit, asyncRoute(async (req, res) => {
+  const code = String(req.params.code || '');
+  const user = String((req.body || {}).user || '').slice(0, 24);
+  const r = rooms.get(code);
+  if (r) {
+    if (user === r.host) rooms.delete(code);
+    else {
+      r.guest = null;
+      r.guest_score = 0;
+      r.updated = Date.now();
+    }
+  }
+  res.json({ success: true, ok: true });
+}));
+
+app.get('/room/:code', rateLimit, asyncRoute(async (req, res) => {
+  const r = rooms.get(String(req.params.code || ''));
+  if (!r) return bad(res, 404, 'Oda bulunamadi');
+  res.json({ success: true, ...roomView(r) });
+}));
+
 /* ----------------------------- hata yakalama ------------------------ */
 
 app.use((req, res) => bad(res, 404, 'Endpoint bulunamadi: ' + req.method + ' ' + req.path));

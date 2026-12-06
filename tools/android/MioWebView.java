@@ -49,6 +49,7 @@ public class MioWebView {
     private static final String COOKIE_NAME = "mio_session";
 
     private static WebView webView = null;
+    private static int retryCount = 0;
     private static FrameLayout container = null;
     private static boolean visible = false;
     private static String pendingSession = null;
@@ -57,6 +58,15 @@ public class MioWebView {
     /** WebView hazır olduğunda Haxe'e haber vermek için. */
     public static volatile boolean pageReady = false;
     public static volatile String lastError = null;
+
+    /** dp -> piksel (yogunluga gore olcek). */
+    private static int dp(Context ctx, int value) {
+        try {
+            return (int) (value * ctx.getResources().getDisplayMetrics().density + 0.5f);
+        } catch (Throwable t) {
+            return value * 2;
+        }
+    }
 
     private static Handler getHandler() {
         return new Handler(Looper.getMainLooper());
@@ -117,6 +127,57 @@ public class MioWebView {
                     root.addView(wv, new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT));
+
+                    // --- GERI DON SERIDI ---
+                    // WebView tam ekran kapladigi icin kapatma yolu YOKTU;
+                    // kullanici "acildi ama geri don yok" dedi. Ustune her
+                    // zaman gorunen bir GERI dugmesi ekliyoruz.
+                    android.widget.Button backBtn = new android.widget.Button(activity);
+                    backBtn.setText("← GERI DON");
+                    backBtn.setTextSize(15f);
+                    backBtn.setAllCaps(false);
+                    backBtn.setTextColor(Color.parseColor("#FFD34D"));
+                    backBtn.setBackgroundColor(Color.parseColor("#E61A1128"));
+                    backBtn.setPadding(dp(activity, 18), dp(activity, 10), dp(activity, 18), dp(activity, 10));
+                    backBtn.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            hide();
+                        }
+                    });
+
+                    FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    bp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                    bp.leftMargin = dp(activity, 14);
+                    bp.topMargin = dp(activity, 14);
+                    root.addView(backBtn, bp);
+
+                    // --- YENILE ---
+                    // Sayfa yenilenince site hesabi/puani Supabase'den tekrar
+                    // ceker; yani puan guncellemesi icin tek dokunus yeter.
+                    android.widget.Button reloadBtn = new android.widget.Button(activity);
+                    reloadBtn.setText("⟳ YENILE");
+                    reloadBtn.setTextSize(13f);
+                    reloadBtn.setAllCaps(false);
+                    reloadBtn.setTextColor(Color.parseColor("#D9C9FF"));
+                    reloadBtn.setBackgroundColor(Color.parseColor("#E61A1128"));
+                    reloadBtn.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
+                    reloadBtn.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (webView != null) webView.reload();
+                        }
+                    });
+
+                    FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    rp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                    rp.leftMargin = dp(activity, 150);   // GERI DON'un sagina
+                    rp.topMargin = dp(activity, 16);
+                    root.addView(reloadBtn, rp);
 
                     webView = wv;
                     container = root;
@@ -199,10 +260,42 @@ public class MioWebView {
         }
     }
 
-    /** Sayfayı göster (URL verilirse oraya gider). */
+    /**
+     * Sayfayi goster (URL verilirse oraya gider).
+     *
+     * ONEMLI: ensureCreated() isi ana thread'e post ediyor, yani webView
+     * ancak o runnable calistiktan SONRA atanir. Eski kod burada
+     * "if (webView == null) return;" yaptigi icin ILK MW tiklamasi
+     * sessizce hicbir sey yapmiyordu (kullanici: "MW acilmiyor").
+     * Artik kutu bossa olusturma bitene kadar bekleniyor.
+     */
     public static void show(final String url) {
         if (url != null && url.length() > 0) startUrl = url;
-        if (webView == null) return;
+
+        if (webView == null || container == null) {
+            // Olusturma tamamlanmadi: bitene kadar bekle (en fazla 3 sn).
+            if (retryCount < 50) {
+                retryCount++;
+                getHandler().postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        show(url);
+                    }
+                }, 60);
+            } else {
+                retryCount = 0;
+                android.util.Log.e("MioWebView", "webView olusturulamadi (3 sn)");
+            }
+            return;
+        }
+        retryCount = 0;
+
+        // SENKRON ISARET: Haxe tarafi her karede isVisible() soruyor. Eski kod
+        // visible=true'yu asenkron runnable icinde atadigi icin ilk karede false
+        // donuyor, substate "WebView kapandi" sanip hemen kapaniyordu. MW tam
+        // olarak bu yuzden hic acilmiyordu. Istegi post etmeden once isaretle.
+        visible = true;
+
         getHandler().post(new Runnable() {
             @Override
             public void run() {
@@ -218,6 +311,7 @@ public class MioWebView {
                     }
                     visible = true;
                 } catch (Throwable t) {
+                    visible = false;
                     android.util.Log.e("MioWebView", "gösterme hatası: " + t);
                 }
             }
@@ -225,7 +319,7 @@ public class MioWebView {
     }
 
     public static void hide() {
-        if (webView == null) return;
+        if (webView == null || container == null) return;
         getHandler().post(new Runnable() {
             @Override
             public void run() {

@@ -233,6 +233,22 @@ class PlayState extends MusicBeatState
 	public var songScore:Int = 0;
 	public var songHits:Int = 0;
 	public var songMisses:Int = 0;
+
+	// ---- 120 NOTADA 1 MISS SILME / MISS YOKSA +2 PUAN ----
+	// Her MISS120_WINDOW notada bir pencere kapanir. Pencere kapaninca:
+	//   * penceredeki miss sayisi > 0 ise 1 miss silinir (sayac -1, puan +10)
+	//   * pencerede hic miss yoksa +2 puan verilir
+	static inline var MISS120_WINDOW:Int = 120;
+	public var miss120Enabled:Bool = false;
+	var miss120WindowNotes:Int = 0;   // bu pencerede puanlanan nota sayisi
+	var miss120WindowMisses:Int = 0;  // bu penceredeki miss sayisi
+	var miss120Forgiven:Int = 0;      // toplam silinen miss
+	var miss120Bonuses:Int = 0;       // toplam alinan +2 bonus
+
+	// ---- ONLINE RAKIP (bot veya arkadas) ----
+	var rivalTxt:FlxText = null;        // sag ustte rakibin skoru
+	var rivalActive:Bool = false;       // bu macta rakip var mi
+	var onlineSendTimer:Float = 0;      // skoru kac saniyede bir gonder
 	public var scoreTxt:FlxText;
 	var timeTxt:FlxText;
 	var scoreTxtTween:FlxTween;
@@ -332,6 +348,7 @@ class PlayState extends MusicBeatState
 		instakillOnMiss = ClientPrefs.getGameplaySetting('instakill');
 		practiceMode = ClientPrefs.getGameplaySetting('practice');
 		infiniteMode = ClientPrefs.getGameplaySettingBool('infinitemode');
+		miss120Enabled = ClientPrefs.getGameplaySettingBool('miss120');
 		cpuControlled = ClientPrefs.getGameplaySetting('botplay');
 		guitarHeroSustains = ClientPrefs.data.guitarHeroSustains;
 
@@ -603,6 +620,9 @@ class PlayState extends MusicBeatState
 		botplayTxt.scrollFactor.set();
 		botplayTxt.borderSize = 1.25;
 		botplayTxt.visible = cpuControlled;
+
+		// Rakip (bot / online) skoru sag ustte
+		setupRival();
 		uiGroup.add(botplayTxt);
 		if(ClientPrefs.data.downScroll)
 			botplayTxt.y = healthBar.y + 70;
@@ -1774,6 +1794,9 @@ class PlayState extends MusicBeatState
 		setOnScripts('curDecStep', curDecStep);
 		setOnScripts('curDecBeat', curDecBeat);
 
+		// Rakip skorunu tazele (bot ilerler / online skor cekilir)
+		updateRival(elapsed);
+
 		if(botplayTxt != null && botplayTxt.visible) {
 			botplaySine += 180 * elapsed;
 			botplayTxt.alpha = 1 - Math.sin((Math.PI * botplaySine) / 180);
@@ -2155,6 +2178,10 @@ class PlayState extends MusicBeatState
 
 	public function canEarnMatchPoints():Bool
 	{
+		// 120-nota yardimiyla kazanilan puanlar hesaba SAYILMAZ: bu bir
+		// kolaylastirici; miss silip +2 puan verirken gercek puan yazmak
+		// haksiz kazanc olurdu. (Bot maci da disarida.)
+		if(miss120Enabled) return false;
 		return backend.MatchRecords.isEligible(cpuControlled, isInfiniteModeOn(), practiceMode, chartingMode);
 	}
 
@@ -2915,6 +2942,10 @@ class PlayState extends MusicBeatState
 			}
 		}
 
+		// 120 notalik pencere: sadece normal (sustain olmayan) notalar sayilir.
+		if(miss120Enabled && !note.isSustainNote)
+			miss120Tick();
+
 		var uiFolder:String = "";
 		var antialias:Bool = ClientPrefs.data.antialiasing;
 		if (stageUI != "normal")
@@ -3304,6 +3335,7 @@ class PlayState extends MusicBeatState
 		health -= subtract * healthLoss;
 		songScore -= 10;
 		if(!endingSong) songMisses++;
+		if(miss120Enabled && !endingSong) miss120WindowMisses++;
 		totalPlayed++;
 		RecalculateRating(true);
 
@@ -3478,6 +3510,139 @@ class PlayState extends MusicBeatState
 		var result:Dynamic = callOnLuas('goodNoteHit', [notes.members.indexOf(note), leData, leType, isSus]);
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
 		if(!note.isSustainNote) invalidateNote(note);
+	}
+
+	/**
+	 * Sarkida OYUNCUNUN vurmasi gereken normal (sustain olmayan) nota sayisi.
+	 * Botun skoru bu sayiya gore olceklendigi icin dogru olmasi onemli.
+	 * Kural (Psych Engine): notanin sutunu 0..3 ise oyuncu, 4..7 ise rakip;
+	 * mustHitSection true ise oyuncu bolumu, degilse rakip bolumu.
+	 */
+	function countPlayerNotes():Int
+	{
+		var n:Int = 0;
+		if(SONG == null || SONG.notes == null) return 1;
+		for(sec in SONG.notes)
+		{
+			if(sec == null || sec.sectionNotes == null) continue;
+			var inDadSection:Bool = (sec.mustHitSection != true);
+			for(nd in sec.sectionNotes)
+			{
+				if(nd == null || nd.length < 2) continue;
+				var col:Int = Std.int(nd[1]);
+				if(col < 0) continue;                         // olay notasi
+				if(nd.length > 3 && nd[3] == true) continue;  // sustain parcasi
+				var playerSide:Bool = inDadSection ? (col > 3) : (col < 4);
+				if(playerSide) n++;
+			}
+		}
+		return Std.int(Math.max(1, n));
+	}
+
+	/**
+	 * Rakip HUD'u: bot ya da online arkadasin skorunu sag ustte gosterir.
+	 */
+	function setupRival():Void
+	{
+		var rivalName:String = null;
+
+		if(backend.BotDuel.active)
+		{
+			rivalActive = true;
+			rivalName = 'BOT (' + backend.BotDuel.label(backend.BotDuel.difficulty) + ')';
+			// Bot, sarkinin GERCEK nota sayisini bilmeli ki skoru dogal artsin.
+			backend.BotDuel.reset(countPlayerNotes());
+		}
+		else if(backend.Matchmaking.roomCode != null)
+		{
+			rivalActive = true;
+			var n:String = backend.Matchmaking.guestName;
+			rivalName = (n != null && n.length > 0) ? n : 'RAKIP';
+		}
+
+		if(!rivalActive) return;
+
+		// MOBIL OKUNURLUK: HUD kamerasi 1280x720 ama telefon ekrani ~360 dp.
+		// 22 px yazi telefonda ~6 px'e duser (okunamaz). 34 + kalin outline.
+		rivalTxt = new FlxText(0, 14, FlxG.width - 28, rivalName + '  0', 34);
+		rivalTxt.setFormat(Paths.font('vcr-tr.ttf'), 34, 0xFFFFD34D, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		rivalTxt.borderSize = 4;
+		rivalTxt.scrollFactor.set();
+		rivalTxt.cameras = [camHUD];
+		add(rivalTxt);
+	}
+
+	/** Rakip skorunu her karede tazeler; oyuncu vurdukca bot da ilerler. */
+	function updateRival(elapsed:Float):Void
+	{
+		if(!rivalActive) return;
+
+		var shown:Int = 0;
+		var name:String = '';
+
+		if(backend.BotDuel.active || backend.BotDuel.totalNotes > 0)
+		{
+			backend.BotDuel.tick(songHits);
+			shown = backend.BotDuel.score;
+			name = 'BOT (' + backend.BotDuel.label(backend.BotDuel.difficulty) + ')';
+			if(backend.BotDuel.done) name = 'BOT BITTI';
+		}
+		else if(backend.Matchmaking.roomCode != null)
+		{
+			backend.Matchmaking.poll();
+			shown = backend.Matchmaking.opponentScore;
+			var n:String = backend.Matchmaking.guestName;
+			name = (n != null && n.length > 0) ? n : 'RAKIP';
+
+			// Canli skoru gonder (yaklasik 1 saniyede bir)
+			onlineSendTimer += elapsed;
+			if(onlineSendTimer >= 1.0)
+			{
+				onlineSendTimer = 0;
+				backend.Matchmaking.sendScore(songScore, songMisses, false);
+			}
+		}
+
+		if(rivalTxt != null)
+		{
+			rivalTxt.text = name + '  ' + shown;
+			// Oyuncu onde mi? Renk bunu anlatsin.
+			rivalTxt.color = (songScore >= shown) ? 0xFF8CFF8C : 0xFFFF7A7A;
+		}
+	}
+
+	/**
+	 * 120 notalik pencereyi isler. Her MISS120_WINDOW notada bir pencere kapanir:
+	 *  - pencerede miss varsa 1 miss silinir (songMisses -1, kaybedilen 10 puan geri)
+	 *  - pencerede miss yoksa +2 puan (comboPointsEarned'e eklenir)
+	 */
+	function miss120Tick():Void
+	{
+		miss120WindowNotes++;
+		if(miss120WindowNotes < MISS120_WINDOW) return;
+
+		if(miss120WindowMisses > 0)
+		{
+			// 1 miss silinir. songMisses negatife dusmesin.
+			if(songMisses > 0)
+			{
+				songMisses--;
+				songScore += 10; // miss'in goturdugu puan geri
+				miss120Forgiven++;
+				showPointsPopup('120 NOTA: 1 MISS SILINDI', 0xFF7AD7FF);
+				RecalculateRating(false);
+				updateScoreText();
+			}
+		}
+		else
+		{
+			miss120Bonuses++;
+			grantComboPoints(2);
+			showPointsPopup('120 NOTA KUSURSUZ! +2 PUAN', 0xFF9CFF8A);
+		}
+
+		miss120WindowNotes = 0;
+		miss120WindowMisses = 0;
 	}
 
 	public function invalidateNote(note:Note):Void {

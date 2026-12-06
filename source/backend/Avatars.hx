@@ -70,8 +70,8 @@ class Avatars
 		}
 		if (dataUri == null || dataUri.length < 32)
 		{
-			// Fotoğraf yok: null olarak işaretle ki tekrar tekrar sorulmasın
-			_cache.set(k, null);
+			// Fotograf yok. Kalici olarak "yok" damgasi BASMIYORUZ: kullanici
+			// sonradan siteye fotograf yukleyebilir. Sadece bilgi veriyoruz.
 			if (onReady != null) onReady(null);
 			return;
 		}
@@ -122,7 +122,9 @@ class Avatars
 				catch (e:Dynamic) {}
 			}
 
-			_cache.set(k, null);
+			// BULUNAMADI: "yok" olarak onbellege YAZMIYORUZ. Kullanici sonradan
+			// fotoğraf yukleyebilir; kalici null yazarsak bir daha hic sormayiz
+			// ve fotograf asla gorunmez. Sadece _loading temizlenir.
 			_loading.remove(k);
 			if (onReady != null) onReady(null);
 		};

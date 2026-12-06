@@ -1,6 +1,7 @@
 package backend;
 
 import flixel.util.FlxSave;
+import openfl.display.BitmapData;
 import haxe.Http;
 import haxe.Json;
 import objects.AdminNotificationPopup;
@@ -203,6 +204,9 @@ class AdminNotifications
 			var nextItem:Dynamic = _displayQueue.shift();
 			showPopupFor(nextItem);
 		}
+
+		// 2b) KALICI BANNER: SADECE ana menude. Baska ekranlarda kaldirilir.
+		if (FlxG.game != null) syncPersistentBanner();
 
 		// 3) Zamani geldiyse arka planda yeni bildirimleri sorgula
 		startPollIfNeeded();
@@ -514,6 +518,101 @@ class AdminNotifications
 		_displayQueue.push(item);
 	}
 
+	/**
+	 * Kalici banner SADECE ana menude gorunsun.
+	 *
+	 * Banner FlxG.game'e ekleniyor, yani her ekranin USTUNDE ciziliyordu;
+	 * kullanici sarki seciminde de gordu ("sadece ana ekranda gozukcek").
+	 * Her karede cagrilir: ana menu degilse kaldirilir, ana menudeyse geri
+	 * getirilir.
+	 */
+	public static function syncPersistentBanner():Void
+	{
+		var onMainMenu:Bool = false;
+		try
+		{
+			onMainMenu = Std.isOfType(FlxG.state, states.MainMenuState);
+		}
+		catch (e:Dynamic) { onMainMenu = false; }
+
+		if (onMainMenu)
+		{
+			if (_activePopup == null && backend.UserSession.isLoggedIn)
+				showPersistentBanner();
+		}
+		else if (_activePopup != null)
+		{
+			// Ana menu disinda: kalici banneri kaldir (diger bildirimler kalabilir)
+			var p = _activePopup;
+			_activePopup = null;
+			try
+			{
+				p.destroy();
+			}
+			catch (e:Dynamic) {}
+		}
+	}
+
+	/**
+	 * KALICI HESAP BANNERI.
+	 *
+	 * Giris yapilmissa ust sagda avatar + isim + puan gosteren kutuyu acar.
+	 * Bu banner KAPANMAZ: eski "Puanlar: N" yazisinin yerini kalici olarak
+	 * alir (kullanici istegi). Ana menu her kuruldugunda cagrilir.
+	 */
+	/**
+	 * Banner'a dokunuldugunda: HESAPLAR ekrani (hesap degistirme / cikis yap).
+	 *
+	 * NOT: ilk denemede MioWebSubState (MW web sayfasi) aciliyordu; kullanici
+	 * "burasi degil, hesap degistirme / cikis yapma olan yer" dedi. Dogru ekran
+	 * LoginState: icinde HESAPLAR listesi, hesap ekle/degistir ve Cikis Yap var.
+	 */
+	public static function openAccountScreen():Void
+	{
+		try
+		{
+			if (FlxG.state == null) return;
+			MusicBeatState.switchState(new states.LoginState());
+		}
+		catch (e:Dynamic)
+		{
+			trace('openAccountScreen: ' + e);
+		}
+	}
+
+	public static function showPersistentBanner():Void
+	{
+		if (!backend.UserSession.isLoggedIn) return;
+		var name:String = backend.UserSession.username;
+		if (name == null || name.length == 0) return;
+
+		// Zaten aciksa tekrar acma (ekranin ustune ikinci kutu binmesin)
+		if (_activePopup != null) return;
+		if (FlxG.game == null) return;
+
+		var pointsLine:String = "Puan: " + backend.UserSession.points;
+		var cachedAvatar:BitmapData = backend.Avatars.cached(name);
+
+		// Banner'a dokununca hesap/MW ekrani acilsin (kullanici istegi:
+		// "dokununca hesaplar, puan, yenile ... yeri ciksin")
+		var popup:AdminNotificationPopup = new AdminNotificationPopup(
+			"Giriş Yapıldı", name, pointsLine, 0xFF6BFF9B, function()
+		{
+			_activePopup = null;
+		}, cachedAvatar, true, openAccountScreen);
+
+		_activePopup = popup;
+
+		// Avatar sonradan geldiyse yeniden ciz
+		if (cachedAvatar == null)
+		{
+			backend.Avatars.fetch(name, function(bmp:BitmapData)
+			{
+				if (bmp != null && _activePopup == popup) popup.setAvatar(bmp);
+			});
+		}
+	}
+
 	static function showPopupFor(item:Dynamic):Void
 	{
 		var action:String = (item.action != null) ? Std.string(item.action) : "";
@@ -551,10 +650,28 @@ class AdminNotifications
 		}
 		catch (e:Dynamic) {}
 
-		// Avatar: hesabin fotografi varsa isim yaninda kare olarak cizilir
-		_activePopup = new AdminNotificationPopup(header, name, pointsLine, color, function()
+		// Avatar: hesabin fotografi varsa isim yaninda kare olarak cizilir.
+		// ONEMLI: cached() sadece onbellege BAKAR, yukleme baslatmaz. Eski kod
+		// bu yuzden fotografi olan kullanicida bile rozet ciziyordu ("resim
+		// yukledim ama cikmiyor"). Burada load/fetch ile yuklemeyi baslatiyoruz
+		// ve fotograf gelince popup'i yeniden ciziyoruz.
+		var cachedAvatar:BitmapData = backend.Avatars.cached(name);
+
+		// KALICI BANNER: kullanici avatar'li bannerin kapanmasini istemiyor.
+		// "o banner kapandi, sonsuza kadar kapanmicak" - ust sagdaki eski
+		// hesap yazisinin (loginIndicator) YERINE gececek.
+		var popup:AdminNotificationPopup = new AdminNotificationPopup(header, name, pointsLine, color, function()
 		{
 			_activePopup = null;
-		}, backend.Avatars.cached(name));
+		}, cachedAvatar, true);
+		_activePopup = popup;
+
+		if (cachedAvatar == null)
+		{
+			backend.Avatars.fetch(name, function(bmp:BitmapData)
+			{
+				if (bmp != null && _activePopup == popup) popup.setAvatar(bmp);
+			});
+		}
 	}
 }

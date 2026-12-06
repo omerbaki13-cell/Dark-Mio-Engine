@@ -70,6 +70,15 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		optionsArray.push(new GameplayOption('Practice Mode', 'practice', BOOL, false));
 		optionsArray.push(new GameplayOption('Botplay', 'botplay', BOOL, false));
 		optionsArray.push(new GameplayOption('Infinite Mode', 'infinitemode', BOOL, false));
+
+		// 120 NOTADA 1 MISS SILME + MISS YOKSA +2 PUAN
+		// Kullanici istegi: "ozellik gameplaychangerstan acilan 120 Notada
+		// 1 Miss Silme Miss yoksa puana +2 her 120 noktadan"
+		// Netlestirilen kural (kullanici onayladi):
+		//   Her 120 notalik pencerede o pencereye ait 1 miss SILINIR
+		//   (miss sayaci geri alinir, kaybedilen 10 puan geri verilir).
+		//   O pencerede HIC miss yoksa +2 puan verilir.
+		optionsArray.push(new GameplayOption('120 Notada 1 Miss Silme', 'miss120', BOOL, false));
 	}
 
 	public function getOptionByName(name:String)
