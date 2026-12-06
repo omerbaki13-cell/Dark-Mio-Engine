@@ -10,11 +10,75 @@ Derleme dakikalar surerken bunlari saniyeler icinde yakalar.
 import sys, re, glob
 
 def strip_noise(src):
-    src = re.sub(r'/\*.*?\*/', '', src, flags=re.S)
-    src = re.sub(r'//[^\n]*', '', src)
-    src = re.sub(r'"(?:[^"\\]|\\.)*"', '""', src)
-    src = re.sub(r"'(?:[^'\\]|\\.)*'", "''", src)
-    return src
+    """Yorumlari ve string iceriklerini temizler.
+
+    ONEMLI: naive regex YETMIYOR. Gercek vaka:
+        public static var SERVER_URL:String = "https://dark-mio-engine...";
+    `//` satir yorumu sanilirsa URL'nin ortasindan kesilir, tirnak dengesi
+    bozulur, ardindan gelen tirnak regex'i dosyanin TAMAMINI yutar
+    (20287 karakter -> 1309). Bu yuzden try/catch kontrolu sessizce
+    hicbir sey bulamiyordu ve iki build bosa gitti.
+
+    Karakter karakter tarayan dogru bir temizleyici:
+      - // ... satir sonu        -> silinir
+      - /* ... */                 -> silinir
+      - "..."  / '...'            -> "" / ''  (kacis \ destekli)
+    """
+    out = []
+    i = 0
+    n = len(src)
+    while i < n:
+        c = src[i]
+        nxt = src[i + 1] if i + 1 < n else ''
+
+        # satir yorumu
+        if c == '/' and nxt == '/':
+            while i < n and src[i] != '\n':
+                i += 1
+            continue
+
+        # blok yorumu
+        if c == '/' and nxt == '*':
+            i += 2
+            while i + 1 < n and not (src[i] == '*' and src[i + 1] == '/'):
+                if src[i] == '\n':
+                    out.append('\n')
+                i += 1
+            i += 2
+            continue
+
+        # cift tirnakli string
+        if c == '"':
+            out.append('""')
+            i += 1
+            while i < n:
+                if src[i] == '\\':
+                    i += 2
+                    continue
+                if src[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+
+        # tek tirnakli string
+        if c == "'":
+            out.append("''")
+            i += 1
+            while i < n:
+                if src[i] == '\\':
+                    i += 2
+                    continue
+                if src[i] == "'":
+                    i += 1
+                    break
+                i += 1
+            continue
+
+        out.append(c)
+        i += 1
+    return ''.join(out)
+
 
 def check_file(path):
     out = []

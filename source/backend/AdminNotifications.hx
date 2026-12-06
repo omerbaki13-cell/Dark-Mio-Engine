@@ -545,7 +545,11 @@ class AdminNotifications
 			// Ana menu disinda: kalici banneri kaldir (diger bildirimler kalabilir)
 			var p = _activePopup;
 			_activePopup = null;
-			try p.destroy(); catch (e:Dynamic) {}
+			try
+			{
+				p.destroy();
+			}
+			catch (e:Dynamic) {}
 		}
 	}
 
