@@ -183,6 +183,9 @@ class FreeplayState extends MusicBeatState
 		final reset:String = (controls.mobileC) ? "Y" : "RESET";
 		
 		var leText:String = Language.getPhrase("freeplay_tip", "Press {1} to listen to the Song / Press {2} to open the Gameplay Changers Menu / Press {3} to Reset your Score and Accuracy.", [space, control, reset]);
+		if(botMatchPending)
+			leText = 'BOTA KARSI MAC  (' + backend.BotDuel.label(backend.BotDuel.difficulty) + ')  -  sarki sec ve ENTER';
+
 		bottomString = leText;
 		var size:Int = 16;
 		bottomText = new FlxText(bottomBG.x, bottomBG.y + 4, FlxG.width, leText, size);
@@ -208,6 +211,12 @@ class FreeplayState extends MusicBeatState
 		removeTouchPad();
 		addTouchPad('LEFT_FULL', 'A_B_C_X_Y_Z');
 	}
+
+	/**
+	 * Bot macindan gelindiyse true. Sarki secilip oyuna girilince bot rakip
+	 * olarak devreye girer. OnlineMenuSubState -> "BOTA KARSI OYNA" -> burada.
+	 */
+	public static var botMatchPending:Bool = false;
 
 	public function addSong(songName:String, weekNum:Int, songCharacter:String, color:Int)
 	{
@@ -454,6 +463,13 @@ class FreeplayState extends MusicBeatState
 				trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
 				Paths.freeGraphicsFromMemory();
 			}
+			// Bot macindan gelindiyse rakip botu hazirla
+			if(botMatchPending)
+			{
+				botMatchPending = false;
+				backend.BotDuel.active = true;
+			}
+
 			LoadingState.prepareToSong();
 			LoadingState.loadAndSwitchState(new PlayState());
 			#if !SHOW_LOADING_SCREEN FlxG.sound.music.stop(); #end
