@@ -391,26 +391,10 @@ class OnlineMenuSubState extends MusicBeatSubstate
 			// --- 6 haneli kodu klavyeden yaz (masaustu derlemede de calisir) ---
 			if(Matchmaking.roomCode == null)
 			{
-				var added:Bool = false;
-				// '0'..'9' tuslarini FlxKey enum'u uzerinden kontrol et.
-				// FlxKey.NUMBER_0 = ZERO, NUMBER_1 = ONE ... seklinde tanimli.
-				var digits:Array<FlxKey> = [FlxKey.ZERO, FlxKey.ONE, FlxKey.TWO, FlxKey.THREE, FlxKey.FOUR,
-					FlxKey.FIVE, FlxKey.SIX, FlxKey.SEVEN, FlxKey.EIGHT, FlxKey.NINE];
-				for(i in 0...digits.length)
-				{
-					if(FlxG.keys.anyJustPressed([digits[i]]) && typedCode.length < 6)
-					{
-						typedCode += Std.string(i);
-						added = true;
-					}
-				}
-				if(FlxG.keys.justPressed.BACKSPACE && typedCode.length > 0)
-					typedCode = typedCode.substring(0, typedCode.length - 1);
-				if(added) FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-
-				var shown:String = typedCode;
-				while(shown.length < 6) shown += '-';
-				codePrompt.text = shown.split('').join(' ');
+				// NOT: Fiziksel klavye girisi KALDIRILDI. Mobil hedefte klavye yok
+				// ve FlxKey bu projede import edilmiyordu (derleme hatasi).
+				// Giris tamamen dokunmatik sayi takimiyla yapiliyor.
+				syncCodePrompt();
 			}
 
 			// --- Dokunmatik sayi takimi ---
@@ -456,6 +440,18 @@ class OnlineMenuSubState extends MusicBeatSubstate
 				}
 				return;
 			}
+		}
+	}
+
+	/** Kod metnini ve sayi takiminin gorunurlugunu gunceller. */
+	function syncCodePrompt():Void
+	{
+		refreshCodePrompt();
+		var free:Bool = (Matchmaking.roomCode == null);
+		for(i in 0...padCards.length)
+		{
+			padCards[i].visible = free;
+			padTxts[i].visible = free;
 		}
 	}
 

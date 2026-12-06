@@ -276,13 +276,13 @@ class Matchmaking
 					lockSet(function() {
 						if(r.guest != null) guestName = Std.string(r.guest);
 						if(!isHost && r.host != null) guestName = Std.string(r.host);
-						if(r.host_score != null || r.guest_score != null)
-						{
-							var mine:Int = isHost ? Std.parseInt(Std.string(r.host_score)) : Std.parseInt(Std.string(r.guest_score));
-							var theirs:Int = isHost ? Std.parseInt(Std.string(r.guest_score)) : Std.parseInt(Std.string(r.host_score));
-							opponentScore = (theirs == null) ? 0 : theirs;
-							opponentDone = (r.finished == true);
-						}
+						// DIKKAT: statik platformlarda Int null OLAMAZ. Bu yuzden
+						// parseInt sonucu Null<Int> olarak tutulup kontrol edilir.
+						var theirs:Null<Int> = isHost
+							? Std.parseInt(Std.string(r.guest_score))
+							: Std.parseInt(Std.string(r.host_score));
+						if(theirs != null) opponentScore = theirs;
+						opponentDone = (r.finished == true);
 						ready = (r.host != null && r.guest != null);
 					});
 				});
