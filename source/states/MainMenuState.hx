@@ -647,12 +647,6 @@ addTouchPad('NONE', 'E');
 		MusicBeatState.switchState(new MainMenuState());
 	}
 
-	/** Dis kaynaktan (kalici banner) MW ekranini acmak icin public sarmalayici. */
-	public function openMioWebPublic():Void
-	{
-		openMioWeb();
-	}
-
 	/** MW butonu: Mio Web (HTML) portalini oyunun ICINDEN acar. */
 	function openMioWeb()
 	{
