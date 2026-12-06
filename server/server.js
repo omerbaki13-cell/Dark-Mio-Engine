@@ -624,6 +624,10 @@ function newRoom(host) {
     host_misses: 0,
     guest_misses: 0,
     start_at: null,
+    song: null,
+    diff: 0,
+    host_ready: false,
+    guest_ready: false,
     finished: false,
     winner: null,
     created: Date.now(),
@@ -639,6 +643,10 @@ function roomView(r) {
     host_score: r.host_score,
     guest_score: r.guest_score,
     start_at: r.start_at,
+    song: r.song,
+    diff: r.diff,
+    host_ready: r.host_ready,
+    guest_ready: r.guest_ready,
     finished: r.finished,
     winner: r.winner,
   };
@@ -716,6 +724,55 @@ app.post('/room/:code/score', rateLimit, asyncRoute(async (req, res) => {
 
   r.updated = Date.now();
   res.json({ success: true, ok: true });
+}));
+
+/*
+ * Kurulum: secilen sarki + zorluk sunucuda tutulur ki IKI TARAF AYNI
+ * sarkiyi oynasin. onceki surumde her cihaz kendi sarkisini seciyordu.
+ */
+app.post('/room/:code/config', rateLimit, asyncRoute(async (req, res) => {
+  const code = String(req.params.code || '');
+  const body = req.body || {};
+  const user = String(body.user || '').slice(0, 24);
+  const r = rooms.get(code);
+  if (!r) return bad(res, 404, 'Oda bulunamadi');
+  if (user !== r.host && user !== r.guest) return bad(res, 403, 'Bu odada degilsin');
+
+  // Host sarkiyi belirler; konuk sadece okur.
+  if (user === r.host && body.song) {
+    r.song = String(body.song).slice(0, 64);
+    r.diff = Math.max(0, Math.min(9, Number(body.diff) || 0));
+  }
+  r.updated = Date.now();
+  res.json({ success: true, ok: true, song: r.song, diff: r.diff });
+}));
+
+/*
+ * Hazir isareti. IKISI DE hazir olunca mac baslar (start_at verilir).
+ */
+app.post('/room/:code/ready', rateLimit, asyncRoute(async (req, res) => {
+  const code = String(req.params.code || '');
+  const body = req.body || {};
+  const user = String(body.user || '').slice(0, 24);
+  const isReady = body.ready !== false;
+  const r = rooms.get(code);
+  if (!r) return bad(res, 404, 'Oda bulunamadi');
+  if (user === r.host) r.host_ready = isReady;
+  else if (user === r.guest) r.guest_ready = isReady;
+  else return bad(res, 403, 'Bu odada degilsin');
+
+  if (!r.song) return bad(res, 400, 'Once sarki secilmedi');
+
+  if (r.host_ready && r.guest_ready && !r.start_at) r.start_at = Date.now() + 3000;
+  r.updated = Date.now();
+  res.json({
+    success: true,
+    ok: true,
+    start_at: r.start_at,
+    song: r.song,
+    diff: r.diff,
+    both_ready: r.host_ready && r.guest_ready,
+  });
 }));
 
 app.post('/room/:code/leave', rateLimit, asyncRoute(async (req, res) => {

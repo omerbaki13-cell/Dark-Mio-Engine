@@ -44,6 +44,10 @@ class Matchmaking
 	public static var opponentMisses:Int = 0;
 	public static var opponentDone:Bool = false;
 	public static var finished:Bool = false;
+	// Ortak sarki/zorluk (host belirler, ikisi de ayni sarkiyi oynar)
+	public static var song:String = null;
+	public static var diff:Int = 0;
+	public static var bothReady:Bool = false;
 
 	/** Ağ işlemi sürüyor mu (buton kilidi için) */
 	public static var busy:Bool = false;
@@ -230,6 +234,48 @@ class Matchmaking
 		});
 	}
 
+	/** Host sarkiyi/zorlugu sunucuya yazar (iki taraf ayni sarkiyi oynasin). */
+	public static function sendConfig(songName:String, difficulty:Int):Void
+	{
+		if(roomCode == null || !isHost) return;
+		song = songName;
+		diff = difficulty;
+		Thread.create(function() {
+			try
+			{
+				post('/room/' + roomCode + '/config',
+					{user: me(), song: songName, diff: difficulty}, null);
+			}
+			catch(e:Dynamic) {}
+		});
+	}
+
+	/** Hazir isareti. Ikisi de hazir olunca sunucu start_at verir. */
+	public static function sendReady(ready:Bool = true):Void
+	{
+		if(roomCode == null) return;
+		Thread.create(function() {
+			try
+			{
+				post('/room/' + roomCode + '/ready', {user: me(), ready: ready}, function(r:Dynamic) {
+					if(r == null) return;
+					lockSet(function() {
+						bothReady = (r.both_ready == true);
+						if(r.song != null) song = Std.string(r.song);
+						var d:Null<Int> = Std.parseInt(Std.string(r.diff));
+						if(d != null) diff = d;
+						if(r.start_at != null)
+						{
+							var sa:Null<Float> = Std.parseFloat(Std.string(r.start_at));
+							if(sa != null) startAt = sa;
+						}
+					});
+				});
+			}
+			catch(e:Dynamic) {}
+		});
+	}
+
 	/** Maçı başlatır; sunucu iki tarafa da aynı start zamanını verir. */
 	public static function start():Void
 	{
@@ -263,10 +309,20 @@ class Matchmaking
 		});
 	}
 
-	/** Rakibin durumunu okur. */
-	public static function poll():Void
+	/** Son poll denemesinin durumu (lobide hata gostermek icin). */
+	public static var lastPollOk:Bool = false;
+	static var pollTimer:Float = 0;
+
+	/**
+	 * Rakibin durumunu okur. onceki surumde bu fonksiyon HIC CAGRILMIYORDU;
+	 * lobide kalan oyuncu "rakip bekleniyor" yazisinda takiliyordu.
+	 *
+	 * @param force true ise busy kilidi yok sayilir (ilk okuma icin).
+	 */
+	public static function poll(force:Bool = false):Void
 	{
-		if(roomCode == null || busy) return;
+		if(roomCode == null) return;
+		if(busy && !force) return;
 		busy = true;
 		Thread.create(function() {
 			try
@@ -284,6 +340,16 @@ class Matchmaking
 						if(theirs != null) opponentScore = theirs;
 						opponentDone = (r.finished == true);
 						ready = (r.host != null && r.guest != null);
+						lastPollOk = true;
+						if(r.song != null) song = Std.string(r.song);
+						var d:Null<Int> = Std.parseInt(Std.string(r.diff));
+						if(d != null) diff = d;
+						bothReady = (r.host_ready == true && r.guest_ready == true);
+						if(r.start_at != null)
+						{
+							var sa:Null<Float> = Std.parseFloat(Std.string(r.start_at));
+							if(sa != null) startAt = sa;
+						}
 					});
 				});
 			}
@@ -304,6 +370,9 @@ class Matchmaking
 		opponentMisses = 0;
 		opponentDone = false;
 		finished = false;
+		song = null;
+		diff = 0;
+		bothReady = false;
 		status = null;
 		guestName = null;
 		if(code != null)

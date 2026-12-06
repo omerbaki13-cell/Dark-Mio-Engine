@@ -82,6 +82,7 @@ class OnlineMenuSubState extends MusicBeatSubstate
 	var diffs:Array<String> = [];
 
 	var lock:Float = 0;
+	var pollTimer:Float = 0;
 
 	public function new()
 	{
@@ -418,13 +419,38 @@ class OnlineMenuSubState extends MusicBeatSubstate
 		if(screen == 3)
 		{
 			lobbyCode.text = (Matchmaking.roomCode != null) ? Matchmaking.roomCode : '------';
-			lobbyInfo.text = Matchmaking.busy ? 'RAKİP BEKLENİYOR...'
-				: (Matchmaking.ready ? 'RAKİP GELDİ!' : 'RAKİP BEKLENİYOR...');
-			lobbyInfo.color = Matchmaking.ready ? OK : CYAN;
-			if(Matchmaking.ready && lock <= 0)
+
+			// RAKIP KONTROLU: bu satirlar YOKTU. Host sunucuya hic sormuyordu,
+			// bu yuzden rakip katilsa bile "rakip bekleniyor" da kaliyordu.
+			pollTimer += elapsed;
+			if(pollTimer >= 1.0)
 			{
-				showScreen(4);
-				lock = 0.3;
+				pollTimer = 0;
+				Matchmaking.poll(true);
+			}
+
+			if(Matchmaking.ready)
+			{
+				lobbyInfo.text = 'RAKİP GELDİ: ' + (Matchmaking.guestName != null ? Matchmaking.guestName : '?');
+				lobbyInfo.color = OK;
+				if(lock <= 0)
+				{
+					showScreen(4);
+					lock = 0.3;
+				}
+			}
+			else if(Matchmaking.busy)
+			{
+				lobbyInfo.text = 'RAKİP BEKLENİYOR...';
+				lobbyInfo.color = CYAN;
+			}
+			else
+			{
+				// Hata varsa goster (sessizce beklemek teshis edilemez)
+				var err:String = (Matchmaking.status != null && Matchmaking.status.length > 0)
+					? Matchmaking.status : 'RAKİP BEKLENİYOR...';
+				lobbyInfo.text = err;
+				lobbyInfo.color = (Matchmaking.status != null && Matchmaking.status.length > 0) ? BAD : CYAN;
 			}
 			// Odadan düşersek geri dön
 			if(Matchmaking.roomCode == null)
@@ -552,6 +578,32 @@ class OnlineMenuSubState extends MusicBeatSubstate
 		}
 		else if(screen == 4)
 		{
+			// Arkadas macinda: sarki/zorluk senkronu + iki taraf hazir kontrolu
+			if(Matchmaking.roomCode != null)
+			{
+				pollTimer += elapsed;
+				if(pollTimer >= 1.0)
+				{
+					pollTimer = 0;
+					Matchmaking.poll(true);
+				}
+
+				// Konuk, host'un sectigi sarkiyi gorur (secMEZ)
+				if(!Matchmaking.isHost && Matchmaking.song != null)
+				{
+					setSong.text = 'ŞARKI:  ' + Matchmaking.song;
+					setDiff.text = 'ZORLUK:  ' + backend.Difficulty.getString(Matchmaking.diff, true);
+				}
+
+				// Ikisi de hazir -> mac basla
+				if(Matchmaking.bothReady && Matchmaking.startAt > 0 && lock <= 0)
+				{
+					lock = 99;
+					startMatchSynced();
+					return;
+				}
+			}
+
 			var dl:Array<String> = backend.Difficulty.defaultList;
 			if(dl == null || dl.length == 0) dl = ['Normal'];
 
@@ -578,8 +630,22 @@ class OnlineMenuSubState extends MusicBeatSubstate
 			else if(touched(readyBtn) || touched(readyTxt))
 			{
 				sound('confirmMenu');
-				BotDuel.configure(BotDuel.difficulty); // bot maçı için zorluk korunur
-				startMatch(songNames[songIdx], diffIdx);
+				if(Matchmaking.roomCode != null)
+				{
+					// ARKADAS MACI: host sarki/zorlugu sunucuya yazar, sonra
+					// iki taraf da hazir isareti gonderir. Ikisi hazir olunca
+					// sunucu start_at verir -> AYNI sarki oynanir.
+					if(Matchmaking.isHost)
+						Matchmaking.sendConfig(songNames[songIdx], diffIdx);
+					Matchmaking.sendReady(true);
+					readyTxt.text = 'BEKLENİYOR...';
+					lock = 0.5;
+				}
+				else
+				{
+					BotDuel.configure(BotDuel.difficulty);
+					startMatch(songNames[songIdx], diffIdx);
+				}
 			}
 		}
 	}
@@ -595,6 +661,21 @@ class OnlineMenuSubState extends MusicBeatSubstate
 		// secince PlayState bot rakip aktifken basliyor.
 		states.FreeplayState.botMatchPending = true;
 		MusicBeatState.switchState(new states.FreeplayState());
+	}
+
+	/**
+	 * ARKADAS MACI: sunucudan gelen ORTAK sarki/zorluk ile baslar.
+	 * Boylece iki cihaz da ayni sarkiyi, ayni zorlukta oynar.
+	 */
+	function startMatchSynced():Void
+	{
+		var songName:String = Matchmaking.song;
+		if(songName == null || songName.length == 0)
+		{
+			Matchmaking.status = 'Sarki bilgisi gelmedi';
+			return;
+		}
+		startMatch(songName, Matchmaking.diff);
 	}
 
 	/** Kurulum ekranından maçı başlatır (bot veya arkadaş). */
