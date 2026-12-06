@@ -287,8 +287,11 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               sos = [(n, i.file_size) for n, i in ((n, z.getinfo(n)) for n in z.namelist()) if n.endswith(".so")]
           print(f"::notice::APK icindeki .so sayisi: {len(sos)}")
-          for n, sz in sorted(sos, key=lambda x: -x[1])[:6]:
-              print(f"::notice::.so: {n}  {sz/1e6:.1f} MB")
+          # NOT: .so basina ::notice:: YAZILMIYOR. GitHub adim basina en fazla
+          # 10 anotasyon gosteriyor; 4 .so + diger mesajlar limiti doldurup
+          # ONEMLI olan versionCode mesajini disariya itiyordu.
+          total_so = sum(sz for _, sz in sos)
+          print(f"::notice::.so toplam: {total_so/1e6:.1f} MB / {len(sos)} dosya")
           print(f"APK icindeki font dosyalari: {[a for a in assets if a.endswith('.ttf')]}")
           if not blob:
               print("::error::APK içinde .so bulunamadı")
@@ -389,7 +392,11 @@ jobs:
               found = present(m)
               # ::notice:: eklendi: CI anotasyonlarinda gorunsun. Eskiden sadece
               # print() vardi ve "hangi marker bulundu" hicbir yerde gorunmuyordu.
-              print(("::notice::OK " if found else "::warning::EKSİK ") + m)
+              # Bulunanlar ::notice:: DEGIL (limit yiyor); eksik olanlar
+              # zaten ::error:: ile bildiriliyor.
+              print(("OK    " if found else "EKSİK ") + m)
+              if not found:
+                  print(f"::error::EKSİK marker: {m}")
               if not found:
                   missing.append(m)
 
@@ -428,10 +435,14 @@ jobs:
           except Exception as e:
               print(f"::warning::versionCode okunamadi: {e}")
 
-          print(f"::notice::APK versionCode = {vcode}   versionName = {vname}")
+          # TEK anotasyon: adim basina 10 sinirini asmamak icin hersey tek
+          # satirda. vcode < 2 ise kurulumun neden takildigini aciklar.
+          msg = f"versionCode={vcode} versionName={vname}"
           if vcode is not None and vcode < 2:
-              print("::warning::versionCode cok kucuk - cihaz guncellemeyi REDDEDEBILIR")
-              print("::warning::Cozum: eski APK'yi kaldirip yeniden kurun")
+              msg += " | DIKKAT: eski APK kaldirilmadan guncelleme KURULMAZ"
+              print(f"::error::{msg}")
+          else:
+              print(f"::notice::{msg}")
 
           print("Doğrulama tamam: bu APK yeni kodu içeriyor.")
           PY
