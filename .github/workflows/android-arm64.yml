@@ -321,7 +321,7 @@ jobs:
               "BOTA KARŞI OYNA",             # online menu karti
               "ODA KUR",                     # arkadas odasi butonu
               "imkansiz",                    # bot zorlugu
-              "KODA KATIL",                  # oda kodu ile katilma
+              "odaya katılınamadı",          # oda kodu ile katilma hatasi
           ]
 
           blob = bytearray()
