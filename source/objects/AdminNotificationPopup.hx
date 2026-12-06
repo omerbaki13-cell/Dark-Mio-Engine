@@ -184,29 +184,6 @@ class AdminNotificationPopup extends Sprite
 	}
 
 	/**
-	 * Avatar sonradan hazir olunca cagrilir (agdan geldiginde).
-	 * Fotograf yoksa rozet kalir; varsa kare fotograf cizilir.
-	 */
-	public function setAvatar(data:BitmapData):Void
-	{
-		if (data == null || _avatarDrawn == data) return;
-		_avatarData = data;
-		_avatarDrawn = data;
-		redrawAvatar();
-	}
-
-	/** Avatar alanini temizleyip yeniden cizer (rozet -> fotograf). */
-	function redrawAvatar():Void
-	{
-		// Sadece avatar kutusunun kapladigi alani temizle; metinlere dokunma.
-		try
-		{
-			graphics.beginFill(0xFF1B122A, 0.96);
-			graphics.drawRect(_avatarX - 4, _avatarY - 4, AVATAR + 8, AVATAR + 8);
-			graphics.endFill();
-		}
-		catch (e:Dynamic) { return; }
-		drawAvatar(_avatarData, _avatarX, _avatarY, _avatarName);
 	}
 
 	/** Avatar yoksa bas harfli kare rozet cizer. */
