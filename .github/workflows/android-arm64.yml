@@ -284,6 +284,47 @@ jobs:
                       assets.append(info.filename)
 
           print(f"okunan .so verisi: {len(blob) / 1e6:.1f} MB")
+
+          # ------------------------------------------------------------
+          # versionCode KONTROLU
+          # Android, AYNI ya da DAHA DUSUK versionCode'lu APK'yi guncelleme
+          # olarak KURMAZ (INSTALL_FAILED_VERSION_DOWNGRADE). Proje surumu
+          # sabit tutuluyorsa cihazda hep ESKI APK kalir ve kullanici
+          # "yeni surumde hicbir degisiklik yok" der - kod dogru olsa bile.
+          # ------------------------------------------------------------
+          import re as _re
+
+          vcode = None
+          vname = None
+          try:
+              with zipfile.ZipFile(apk) as z:
+                  if "AndroidManifest.xml" in z.namelist():
+                      man = z.read("AndroidManifest.xml")
+                      # Binary (AXML) manifest icinde de string havuzu vardir;
+                      # versionCode 0x0101021b attribute'u olarak gecer.
+                      for mm in _re.finditer(rb"\x01\x01\x02\x1b", man):
+                          off = mm.start()
+                          # attribute degerinden sonraki 4 bayt int
+                          if off + 20 <= len(man):
+                              val = int.from_bytes(man[off + 16:off + 20], "little")
+                              if 0 < val < 2000000000:
+                                  vcode = val
+                                  break
+                      mname = _re.search(rb"(\d+\.\d+\.\d+[\w.\-]*)", man)
+                      if mname:
+                          vname = mname.group(1).decode("ascii", "ignore")
+          except Exception as e:
+              print(f"::warning::versionCode okunamadi: {e}")
+
+          # TEK anotasyon: adim basina 10 sinirini asmamak icin hersey tek
+          # satirda. vcode < 2 ise kurulumun neden takildigini aciklar.
+          msg = f"versionCode={vcode} versionName={vname}"
+          if vcode is not None and vcode < 2:
+              msg += " | DIKKAT: eski APK kaldirilmadan guncelleme KURULMAZ"
+              print(f"::error::{msg}")
+          else:
+              print(f"::notice::{msg}")
+
           with zipfile.ZipFile(apk) as z:
               sos = [(n, i.file_size) for n, i in ((n, z.getinfo(n)) for n in z.namelist()) if n.endswith(".so")]
           print(f"::notice::APK icindeki .so sayisi: {len(sos)}")
@@ -403,46 +444,6 @@ jobs:
           if missing:
               print("::error::Şu metinler APK içinde yok - yeni kod derlenmemiş: " + ", ".join(missing))
               sys.exit(1)
-
-          # ------------------------------------------------------------
-          # versionCode KONTROLU
-          # Android, AYNI ya da DAHA DUSUK versionCode'lu APK'yi guncelleme
-          # olarak KURMAZ (INSTALL_FAILED_VERSION_DOWNGRADE). Proje surumu
-          # sabit tutuluyorsa cihazda hep ESKI APK kalir ve kullanici
-          # "yeni surumde hicbir degisiklik yok" der - kod dogru olsa bile.
-          # ------------------------------------------------------------
-          import re as _re
-
-          vcode = None
-          vname = None
-          try:
-              with zipfile.ZipFile(apk) as z:
-                  if "AndroidManifest.xml" in z.namelist():
-                      man = z.read("AndroidManifest.xml")
-                      # Binary (AXML) manifest icinde de string havuzu vardir;
-                      # versionCode 0x0101021b attribute'u olarak gecer.
-                      for mm in _re.finditer(rb"\x01\x01\x02\x1b", man):
-                          off = mm.start()
-                          # attribute degerinden sonraki 4 bayt int
-                          if off + 20 <= len(man):
-                              val = int.from_bytes(man[off + 16:off + 20], "little")
-                              if 0 < val < 2000000000:
-                                  vcode = val
-                                  break
-                      mname = _re.search(rb"(\d+\.\d+\.\d+[\w.\-]*)", man)
-                      if mname:
-                          vname = mname.group(1).decode("ascii", "ignore")
-          except Exception as e:
-              print(f"::warning::versionCode okunamadi: {e}")
-
-          # TEK anotasyon: adim basina 10 sinirini asmamak icin hersey tek
-          # satirda. vcode < 2 ise kurulumun neden takildigini aciklar.
-          msg = f"versionCode={vcode} versionName={vname}"
-          if vcode is not None and vcode < 2:
-              msg += " | DIKKAT: eski APK kaldirilmadan guncelleme KURULMAZ"
-              print(f"::error::{msg}")
-          else:
-              print(f"::notice::{msg}")
 
           print("Doğrulama tamam: bu APK yeni kodu içeriyor.")
           PY
