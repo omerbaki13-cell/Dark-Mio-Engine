@@ -358,7 +358,11 @@ class AdminNotificationPopup extends Sprite
 			if (inside && down && tapLock <= 0)
 			{
 				tapLock = 0.6;
-				try FlxG.sound.play(Paths.sound('confirmMenu')); catch (e:Dynamic) {}
+				try
+				{
+					FlxG.sound.play(Paths.sound('confirmMenu'));
+				}
+				catch (e:Dynamic) {}
 				onTap();
 			}
 		}

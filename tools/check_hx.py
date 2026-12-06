@@ -34,6 +34,30 @@ def check_file(path):
                 j += 1
             if args > 1:
                 out.append((i, 'push() birden fazla arguman aliyor (Haxe desteklemez)'))
+
+    # try/catch bicim kontrolu (ARTIK CAGRILIYOR)
+    for i, msg in check_try_forms(strip_noise(open(path, encoding='utf-8', errors='replace').read())):
+        out.append((i, msg))
+    return out
+
+
+def check_try_forms(text_or_lines):
+    """Haxe'de `try return x;`, `try EXPR; catch(...) {}`, `catch(){};` derlenmez.
+
+    GERCEK VAKA: AdminNotificationPopup.hx:361
+        try FlxG.sound.play(...); catch (e:Dynamic) {}
+    hxcpp "Expected }" verdi ve build bosa gitti. Bu kontrol yazilmisti ama
+    hicbir yerden CAGRILMIYORDU - asagidaki check_file'a baglandi.
+    """
+    lines = text_or_lines.split('\n') if isinstance(text_or_lines, str) else text_or_lines
+    out = []
+    for i, line in enumerate(lines, 1):
+        if TRY_RETURN.search(line):
+            out.append((i, "'try return' gecersiz - blok kullan"))
+        if TRY_CATCH_SEMI.search(line):
+            out.append((i, "'catch {};' sonda noktali virgul gecersiz"))
+        if TRY_STMT_CATCH.search(line):
+            out.append((i, "'try EXPR; catch' gecersiz - try blogu kullan"))
     return out
 
 
@@ -46,19 +70,6 @@ TRY_RETURN = re.compile(r'\btry\s+return\b')
 TRY_CATCH_SEMI = re.compile(r'\btry\b[^;{}\n]*\bcatch\s*\([^)]*\)\s*\{\s*\}\s*;')
 # try EXPR; catch(...)  -> Haxe 'Expected }' hatasi
 TRY_STMT_CATCH = re.compile(r'\btry\s+[^;{}\n]+;\s*catch\b')
-
-
-def check_try_forms(lines):
-    """Haxe'de `try return x;` ve `catch(){};` tek satir formlari derlenmez."""
-    out = []
-    for i, line in enumerate(lines, 1):
-        if TRY_RETURN.search(line):
-            out.append((i, "'try return' gecersiz - blok kullan"))
-        if TRY_CATCH_SEMI.search(line):
-            out.append((i, "'catch {};' sonda noktali virgul gecersiz"))
-        if TRY_STMT_CATCH.search(line):
-            out.append((i, "'try EXPR; catch' gecersiz - try blogu kullan"))
-    return out
 
 
 def check_null_basics(lines):
