@@ -267,9 +267,7 @@ jobs:
               "writeSessionNow",             # otomatik giris (cerez)
               "Giriş Yapıldı",               # yeni bildirim basligi
               "Puan: ",                      # bildirimdeki kucuk puan satiri
-              "sidebar_layout_v2",           # sol buton yerlesimi (cakisma fix)
-              "ANA EKRAN\n",                 # buton basligi (sabit metin)
-              "DEGISTIR",                    # buton alt yazisi
+              "sidebar_layout_v3",           # sol buton yerlesimi (menu ortalama)
           ]
 
           blob = bytearray()
@@ -365,14 +363,13 @@ jobs:
           if not tr:
               lc_problems.append("tr-TR.lang APK icinde yok")
           for n, t in tr.items():
-              for bad, why in [
-                  ("TASARIMI DE", "eski alt yazi (TASARIMI DEGISTIR)"),
-                  ("ANA EKRAN:", "eski baslik (tek satir, iki nokta ust uste)"),
-              ]:
-                  if bad in t:
-                      lc_problems.append(f"{n}: {why} hala icinde")
-              if "DEĞİŞTİR" not in t:
-                  lc_problems.append(f"{n}: yeni 'DEGISTIR' degeri yok")
+              # NOT: "ANA EKRAN TASARIMI" butonu menuden KALDIRILDI
+              # (kullanici istegi). Bu yuzden eski buton metinleri artik
+              # aranmiyor; sadece menude kullanilan gercek ceviriler kontrol
+              # ediliyor. Eski kontrol "TASARIMI"/"DEGISTIR" aradigi icin
+              # artik her build'de hatali sekilde kirmizi oluyordu.
+              if "HİKAYE" not in t and "HIKAYE" not in t:
+                  lc_problems.append(f"{n}: mio_menu_story cevirisi yok")
 
           if lc_problems:
               for q in lc_problems:
