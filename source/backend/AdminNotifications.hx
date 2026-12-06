@@ -205,6 +205,11 @@ class AdminNotifications
 			showPopupFor(nextItem);
 		}
 
+		// 2b) KALICI BANNER: giriste  acik ve ekranda kutu yoksa geri getir.
+		// (Ana menu yeniden kuruldugunda, ekran degisiminde vb. kalici kalsin.)
+		if (_activePopup == null && FlxG.game != null && backend.UserSession.isLoggedIn)
+			showPersistentBanner();
+
 		// 3) Zamani geldiyse arka planda yeni bildirimleri sorgula
 		startPollIfNeeded();
 	}
@@ -515,6 +520,44 @@ class AdminNotifications
 		_displayQueue.push(item);
 	}
 
+	/**
+	 * KALICI HESAP BANNERI.
+	 *
+	 * Giris yapilmissa ust sagda avatar + isim + puan gosteren kutuyu acar.
+	 * Bu banner KAPANMAZ: eski "Puanlar: N" yazisinin yerini kalici olarak
+	 * alir (kullanici istegi). Ana menu her kuruldugunda cagrilir.
+	 */
+	public static function showPersistentBanner():Void
+	{
+		if (!backend.UserSession.isLoggedIn) return;
+		var name:String = backend.UserSession.username;
+		if (name == null || name.length == 0) return;
+
+		// Zaten aciksa tekrar acma (ekranin ustune ikinci kutu binmesin)
+		if (_activePopup != null) return;
+		if (FlxG.game == null) return;
+
+		var pointsLine:String = "Puan: " + backend.UserSession.points;
+		var cachedAvatar:BitmapData = backend.Avatars.cached(name);
+
+		var popup:AdminNotificationPopup = new AdminNotificationPopup(
+			"Giriş Yapıldı", name, pointsLine, 0xFF6BFF9B, function()
+		{
+			_activePopup = null;
+		}, cachedAvatar, true);
+
+		_activePopup = popup;
+
+		// Avatar sonradan geldiyse yeniden ciz
+		if (cachedAvatar == null)
+		{
+			backend.Avatars.fetch(name, function(bmp:BitmapData)
+			{
+				if (bmp != null && _activePopup == popup) popup.setAvatar(bmp);
+			});
+		}
+	}
+
 	static function showPopupFor(item:Dynamic):Void
 	{
 		var action:String = (item.action != null) ? Std.string(item.action) : "";
@@ -558,10 +601,14 @@ class AdminNotifications
 		// yukledim ama cikmiyor"). Burada load/fetch ile yuklemeyi baslatiyoruz
 		// ve fotograf gelince popup'i yeniden ciziyoruz.
 		var cachedAvatar:BitmapData = backend.Avatars.cached(name);
+
+		// KALICI BANNER: kullanici avatar'li bannerin kapanmasini istemiyor.
+		// "o banner kapandi, sonsuza kadar kapanmicak" - ust sagdaki eski
+		// hesap yazisinin (loginIndicator) YERINE gececek.
 		var popup:AdminNotificationPopup = new AdminNotificationPopup(header, name, pointsLine, color, function()
 		{
 			_activePopup = null;
-		}, cachedAvatar);
+		}, cachedAvatar, true);
 		_activePopup = popup;
 
 		if (cachedAvatar == null)

@@ -313,6 +313,12 @@ jobs:
           else:
               print("::error::WebView geri don seridi APK icinde YOK!")
 
+          # Kalici banner (kullanici: "sonsuza kadar kapanmicak")
+          if b"showPersistentBanner" in blob or b"showPersistentBanner" in flat:
+              print("::notice::Kalici hesap banneri APK icinde")
+          else:
+              print("::error::Kalici banner APK icinde YOK!")
+
           mw_fix = b"webView olusturulamadi"
           if mw_fix in dexblob:
               print("::notice::MW duzeltmesi APK icinde (senkron visible + retry)")

@@ -88,6 +88,8 @@ if(newText == lastLoginIndicatorText) return; // her frame'de gereksiz güncelle
 lastLoginIndicatorText = newText;
 
 loginIndicator.text = newText;
+// Metin degisince hitbox'i YENILE, yoksa dokunma alani eski genislikte kalir
+loginIndicator.updateHitbox();
 loginIndicator.x = FlxG.width - loginIndicator.width - 15;
 }
 
@@ -107,7 +109,8 @@ return false;
 
 function checkLoginIndicatorTouch():Bool
 {
-if(loginIndicator == null) return false;
+// Yazı artik gorunmuyor (kalici banner onun yerini aldi); dokunma da yok.
+if(loginIndicator == null || !loginIndicator.visible) return false;
 
 if(FlxG.mouse.justPressed && FlxG.mouse.overlaps(loginIndicator))
 return true;
@@ -213,11 +216,22 @@ return false;
 
 		FlxG.camera.follow(camFollow, null, 0.15);
 
-		loginIndicator = new FlxText(0, 15, 500, '', 20);
+		// GENISLIK 0: FlxText kendi metin genisligine gore kutu olusturur.
+// Eskiden 500 veriliyordu; gorunen metin ~234 px oldugu halde tiklama
+// alani 500 px idi, yani ekranin ORTASINA dogru 345 px'lik GORUNMEZ bir
+// tuzak vardi. Kullanici "baska bir yere dokununca girdi ekranina
+// gidiyor" diyordu - sebep buydu.
+loginIndicator = new FlxText(0, 15, 0, '', 20);
 loginIndicator.setFormat(Paths.font("vcr-tr.ttf"), 20, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 loginIndicator.scrollFactor.set();
+loginIndicator.updateHitbox();
 loginIndicator.x = FlxG.width - loginIndicator.width - 15;
 updateLoginIndicatorText();
+
+// KALICI BILDIRIM BANNERI bu yazinin YERINE geciyor (avatar'li kutu).
+// Kullanici acikca boyle istedi: "Bundan onceki Puanlar yazili olanin
+// yerine gececek". Ikisi ayni anda durursa ust sag ustuste biner.
+loginIndicator.visible = false;
 add(loginIndicator);
 
 // Maç Kayıtları butonu (sol üst)

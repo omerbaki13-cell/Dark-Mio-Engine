@@ -36,6 +36,11 @@ class AdminNotificationPopup extends Sprite
 	var timePassed:Float = -1;
 	var holdSeconds:Float = 5.5;
 
+	// KALICI BANNER: true ise bildirim asla kendiliginden kapanmaz.
+	// Kullanici: "o banner kapandi, sonsuza kadar kapanmicak".
+	// Boylece ust sagdaki eski 'Puanlar:' yazisinin yerini kalici olarak alir.
+	var sticky:Bool = false;
+
 	/** Avatar kenari (kare). */
 	inline static var AVATAR:Float = 56;
 
@@ -54,10 +59,19 @@ class AdminNotificationPopup extends Sprite
 	 * @param avatarData  avatar BitmapData (null ise harf rozeti cizilir)
 	 */
 	public function new(headerText:String, detailLine:String, messageLine:String = null, accentColor:Int = 0xFFFFD34D,
-			?onFinish:Void->Void, ?avatarData:BitmapData = null)
+			?onFinish:Void->Void, ?avatarData:BitmapData = null, sticky:Bool = false)
 	{
 		super();
 		this.onFinish = onFinish;
+		this.sticky = sticky;
+
+		// Avatar sonradan gelebilir: Loader.loadBytes ASENKRON calisiyor.
+		// Popup acildiginda fotograf hazir degilse rozet ciziliyor ve eskiden
+		// bir daha GUNCELLENMIYORDU ("resim yukledim ama cikmiyor" sikayeti).
+		this._avatarData = avatarData;
+		this._avatarName = (detailLine != null) ? detailLine : '';
+		this._avatarX = 26;
+		this._avatarY = (boxH - AVATAR) * 0.5;
 
 		// Avatar sonradan gelebilir: Loader.loadBytes ASENKRON calisiyor.
 		// Popup acildiginda fotograf hazir degilse rozet ciziliyor ve eskiden
@@ -126,8 +140,47 @@ class AdminNotificationPopup extends Sprite
 		if (lastScale <= 0 || Math.isNaN(lastScale)) lastScale = 1;
 		this.scaleX = lastScale;
 		this.scaleY = lastScale;
-		this.x = ((FlxG.width - boxW) * 0.5) * lastScale;
-		this.y = -(boxH + 20) * lastScale;
+
+		if (sticky)
+		{
+			// KALICI: eskiden ust sagdaki hesap yazisinin (loginIndicator)
+			// durdugu yer. Ekranin sag kenarina hizala.
+			this.x = (FlxG.width - boxW - 16) * lastScale;
+			this.y = 10 * lastScale;
+			intendedY = 10;
+		}
+		else
+		{
+			this.x = ((FlxG.width - boxW) * 0.5) * lastScale;
+			this.y = -(boxH + 20) * lastScale;
+			intendedY = 18;
+		}
+	}
+
+	/**
+	 * Avatar sonradan hazir olunca cagrilir (agdan geldiginde).
+	 * Fotograf yoksa rozet kalir; varsa kare fotograf cizilir.
+	 */
+	public function setAvatar(data:BitmapData):Void
+	{
+		if (data == null || _avatarDrawn == data) return;
+		_avatarData = data;
+		_avatarDrawn = data;
+		redrawAvatar();
+	}
+
+	/** Avatar alanini temizleyip yeniden cizer (rozet -> fotograf). */
+	function redrawAvatar():Void
+	{
+		// Sadece avatar kutusunun kapladigi alani temizle; metinlere dokunma.
+		try
+		{
+			graphics.beginFill(0xFF1B122A, 0.96);
+			graphics.drawRect(_avatarX - 4, _avatarY - 4, AVATAR + 8, AVATAR + 8);
+			graphics.endFill();
+		}
+		catch (e:Dynamic) { return; }
+		drawAvatar(_avatarData, _avatarX, _avatarY, _avatarName);
 	}
 
 	/**
@@ -260,12 +313,13 @@ class AdminNotificationPopup extends Sprite
 			lerpTime = Math.min(1, lerpTime + elapsed * 2.2);
 			y = ((FlxEase.backOut(lerpTime) * (intendedY + boxH + 20)) - (boxH + 20)) * lastScale;
 		}
-		else
+		else if (!sticky)
 		{
 			y -= FlxG.height * 1.6 * elapsed * lastScale;
 			if (y <= -(boxH + 25) * lastScale)
 				destroy();
 		}
+		// sticky: yerinde kalir, kapanmaz
 	}
 
 	function onResize(e:Event):Void
@@ -274,7 +328,10 @@ class AdminNotificationPopup extends Sprite
 		if (mult <= 0 || Math.isNaN(mult)) mult = 1;
 		scaleX = mult;
 		scaleY = mult;
-		x = ((FlxG.width - boxW) * 0.5) * mult;
+		if (sticky)
+			x = (FlxG.width - boxW - 16) * mult;
+		else
+			x = ((FlxG.width - boxW) * 0.5) * mult;
 		y = (mult / lastScale) * y;
 		lastScale = mult;
 	}
