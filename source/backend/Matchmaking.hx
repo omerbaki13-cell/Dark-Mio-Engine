@@ -302,6 +302,37 @@ class Matchmaking
 		});
 	}
 
+	/**
+	 * SENKRON oda okuma. PlayState karakterleri yuklerken (loading ekraninda,
+	 * oyun karesi baslamadan) karsi tarafin karakterini bilmemiz gerekiyor.
+	 * poll() thread acip hemen doner -> o anda opponentCharacter HENUZ BOS
+	 * olur. Bu yuzden karakterden ONCE burada kisa bir blokajli okuma yapilir.
+	 * Ag hatasinda sessizce doner; oyunu asla kilitlemez (8 sn tavan).
+	 */
+	public static function fetchOpponentCharacter():String
+	{
+		if(roomCode == null) return null;
+		if(opponentCharacter != null && opponentCharacter.length > 0) return opponentCharacter;
+		try
+		{
+			var url:String = BASE + '/room/' + roomCode;
+			var http:Http = new Http(url);
+			http.cnxTimeout = 8;
+			var data:String = null;
+			http.onData = function(d:String) data = d;
+			try { http.request(false); } catch(e:Dynamic) { return null; }
+			if(data == null || data.length == 0) return null;
+			var r:Dynamic = null;
+			try { r = Json.parse(data); } catch(e:Dynamic) { return null; }
+			if(r == null) return null;
+			var theirs:Dynamic = isHost ? r.guest_char : r.host_char;
+			if(theirs != null && Std.string(theirs).length > 0)
+				opponentCharacter = Std.string(theirs);
+		}
+		catch(e:Dynamic) {}
+		return opponentCharacter;
+	}
+
 	/** Canlı skoru gönderir (oyun sırasında periyodik). */
 	public static function sendScore(score:Int, misses:Int, done:Bool = false):Void
 	{

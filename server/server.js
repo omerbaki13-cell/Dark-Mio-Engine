@@ -742,10 +742,16 @@ app.post('/room/:code/config', rateLimit, asyncRoute(async (req, res) => {
   if (!r) return bad(res, 404, 'Oda bulunamadi');
   if (user !== r.host && user !== r.guest) return bad(res, 403, 'Bu odada degilsin');
 
-  // Host sarkiyi belirler; konuk sadece okur.
+  // SARKI/ZORLUK: SADECE ODAYI KURAN belirler.
+  // Konuk gonderirse YOK SAYILIR (kullanici: "ayarlari sadece odayi kuran
+  // ayarlayabilsin"). Konuk yalnizca kendi karakterini bildirebilir.
   if (user === r.host && body.song) {
     r.song = String(body.song).slice(0, 64);
     r.diff = Math.max(0, Math.min(9, Number(body.diff) || 0));
+  }
+  if (user !== r.host && body.song) {
+    // sessizce yok say, ama teshis icin log
+    if (process.env.DEBUG_ROOMS) console.log('[room] konuk sarki gondermeye calisti:', user);
   }
   // Her oyuncu KENDI karakterini bildirir; rakip onu SOL tarafta gorur.
   // Boylece biri BF biri rakip olur ve birbirlerine karsi oynarlar.
@@ -772,7 +778,20 @@ app.post('/room/:code/ready', rateLimit, asyncRoute(async (req, res) => {
   else if (user === r.guest) r.guest_ready = isReady;
   else return bad(res, 403, 'Bu odada degilsin');
 
-  if (!r.song) return bad(res, 400, 'Once sarki secilmedi');
+  // DIKKAT: Burada "sarki yok" diye 400 DONMEK yanlisti. Hazir bayragi
+  // yukarida ZATEN kaydedilmis oluyordu; konuk host'tan once HAZIRIM'a
+  // basinca istemci hata goruyor, hazir SAYILMIYOR ve mac hic baslamiyordu
+  // (kullanici: "bir cihazda baslio digerinde bekleniyordu").
+  // Artik hazir her zaman kaydedilir; sarki yoksa start_at verilmez,
+  // sarki secilince bir sonraki hazir cagrisinda baslar.
+  if (!r.song) {
+    return res.json({
+      success: true, ok: true, waiting_song: true,
+      start_at: null, song: null, diff: 0,
+      both_ready: false,
+      host_ready: r.host_ready, guest_ready: r.guest_ready,
+    });
+  }
 
   if (r.host_ready && r.guest_ready && !r.start_at) r.start_at = Date.now() + 3000;
   r.updated = Date.now();
