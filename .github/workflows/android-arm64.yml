@@ -325,11 +325,14 @@ jobs:
               "MAÇ KURULUMU",                # v2: sarki/zorluk secim ekrani
               "Gameplay Changers",           # v2: kurulumdan ayar acma
               "KAZANDIN",                    # v2: mac sonucu
-              "PUANLAR X2 UYGULANDI",        # v2: VS carpani
               "BOTA KARSI MAC",              # v2: freeplay bot modu
               "ODA HAZIR",                   # v2: lobi
               "RAKİP GELDİ: ",               # v3: lobide rakip algilandi
               "Sarki bilgisi gelmedi",       # v3: ortak sarki senkronu
+              "KARAKTERİN: bf",              # v4: VS karakter secimi
+              "RAKİP: ",                     # v4: karsi taraf karakteri
+              "ÇARPAN: ",                    # v4: isabete gore carpan
+              "%70 altı",                    # v4: carpan tablosu
           ]
 
           blob = bytearray()

@@ -626,6 +626,8 @@ function newRoom(host) {
     start_at: null,
     song: null,
     diff: 0,
+    host_char: null,
+    guest_char: null,
     host_ready: false,
     guest_ready: false,
     finished: false,
@@ -645,6 +647,8 @@ function roomView(r) {
     start_at: r.start_at,
     song: r.song,
     diff: r.diff,
+    host_char: r.host_char,
+    guest_char: r.guest_char,
     host_ready: r.host_ready,
     guest_ready: r.guest_ready,
     finished: r.finished,
@@ -743,8 +747,15 @@ app.post('/room/:code/config', rateLimit, asyncRoute(async (req, res) => {
     r.song = String(body.song).slice(0, 64);
     r.diff = Math.max(0, Math.min(9, Number(body.diff) || 0));
   }
+  // Her oyuncu KENDI karakterini bildirir; rakip onu SOL tarafta gorur.
+  // Boylece biri BF biri rakip olur ve birbirlerine karsi oynarlar.
+  if (body.character) {
+    const ch = String(body.character).slice(0, 32);
+    if (user === r.host) r.host_char = ch;
+    else r.guest_char = ch;
+  }
   r.updated = Date.now();
-  res.json({ success: true, ok: true, song: r.song, diff: r.diff });
+  res.json({ success: true, ok: true, song: r.song, diff: r.diff, host_char: r.host_char, guest_char: r.guest_char });
 }));
 
 /*
