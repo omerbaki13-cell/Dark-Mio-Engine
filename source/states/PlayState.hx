@@ -477,10 +477,15 @@ class PlayState extends MusicBeatState
 		//   SOL (dad)     = RAKIP  -> rakibin karakteri
 		//   SAG (boyfriend)= SEN    -> BF
 		// Rakip karakteri: VS macinda acikca belirtilmediyse sarkinin player2'si.
-		// Online macta rakip, sunucudan gelen karakteri giyer (iki cihaz da
-		// BIRBIRININ karakterini gorur). Bot macinda OnlineMenu'de secilen.
-		var vsOpponentChar:String = backend.Matchmaking.opponentCharacter;
-		if(vsOpponentChar == null || vsOpponentChar.length == 0)
+		// ONLINE macta SOL taraf = KARSI CIHAZIN karakteri. Kendi sectigin
+		// karakter BURADA KULLANILMAZ; yoksa "orijinal karakter degisti"
+		// olur (kullanici sikayeti). Bot macinda ise secilen karakter.
+		var onlineMatch:Bool = (backend.Matchmaking.roomCode != null);
+		var vsOpponentChar:String = null;
+		if(onlineMatch)
+			// SENKRON oku: poll() thread actigi icin karakter henuz bos olabilir
+			vsOpponentChar = backend.Matchmaking.fetchOpponentCharacter();
+		else
 			vsOpponentChar = backend.BotDuel.opponentCharacter;
 		if(vsOpponentChar == null || vsOpponentChar.length == 0) vsOpponentChar = SONG.player2;
 		// Ayni karakter olmasin: VS'de taraflar AYRI gorunmeli.
@@ -3610,18 +3615,21 @@ class PlayState extends MusicBeatState
 	{
 		var rivalName:String = null;
 
-		if(backend.BotDuel.active)
+		// SIRA ONEMLI: ODA VARSA ONLINE mac. Eskiden once BotDuel'e bakiliyordu;
+		// BotDuel eski bir macdan acik kaldiysa online mac "bota karsi" gibi
+		// gorunuyordu (kullanici: "bota karsi oynuyo gibi"). Artik oda oncelikli.
+		if(backend.Matchmaking.roomCode != null)
+		{
+			rivalActive = true;
+			var n:String = backend.Matchmaking.guestName;
+			rivalName = (n != null && n.length > 0) ? n : 'RAKIP';
+		}
+		else if(backend.BotDuel.active)
 		{
 			rivalActive = true;
 			rivalName = 'BOT (' + backend.BotDuel.label(backend.BotDuel.difficulty) + ')';
 			// Bot, sarkinin GERCEK nota sayisini bilmeli ki skoru dogal artsin.
 			backend.BotDuel.reset(countPlayerNotes());
-		}
-		else if(backend.Matchmaking.roomCode != null)
-		{
-			rivalActive = true;
-			var n:String = backend.Matchmaking.guestName;
-			rivalName = (n != null && n.length > 0) ? n : 'RAKIP';
 		}
 
 		if(!rivalActive) return;
@@ -3629,7 +3637,10 @@ class PlayState extends MusicBeatState
 
 		// MOBIL OKUNURLUK: HUD kamerasi 1280x720 ama telefon ekrani ~360 dp.
 		// 22 px yazi telefonda ~6 px'e duser (okunamaz). 34 + kalin outline.
-		rivalTxt = new FlxText(0, 14, FlxG.width - 28, rivalName + '  0', 34);
+		// ONLINE / BOT etiketi: oyuncu hangi modda oldugunu net gorsun
+		// (kullanici: "freeplayde oynaniyo gibi" -> mod belirsizdi).
+		var modeTag:String = (backend.Matchmaking.roomCode != null) ? 'ONLINE VS' : 'BOT VS';
+		rivalTxt = new FlxText(0, 14, FlxG.width - 28, '[' + modeTag + '] ' + rivalName + '  0', 34);
 		rivalTxt.setFormat(Paths.font('vcr-tr.ttf'), 34, 0xFFFFD34D, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		rivalTxt.borderSize = 4;
 		rivalTxt.scrollFactor.set();
@@ -3645,15 +3656,9 @@ class PlayState extends MusicBeatState
 		var shown:Int = 0;
 		var name:String = '';
 
-		if(backend.BotDuel.active || backend.BotDuel.totalNotes > 0)
+		if(backend.Matchmaking.roomCode != null)
 		{
-			backend.BotDuel.tick(songHits);
-			shown = backend.BotDuel.score;
-			name = 'BOT (' + backend.BotDuel.label(backend.BotDuel.difficulty) + ')';
-			if(backend.BotDuel.done) name = 'BOT BITTI';
-		}
-		else if(backend.Matchmaking.roomCode != null)
-		{
+			// ONLINE MAC oncelikli: bot skoru buraya karismaz.
 			backend.Matchmaking.poll();
 			shown = backend.Matchmaking.opponentScore;
 			var n:String = backend.Matchmaking.guestName;
@@ -3667,10 +3672,22 @@ class PlayState extends MusicBeatState
 				backend.Matchmaking.sendScore(songScore, songMisses, false);
 			}
 		}
+		else if(backend.BotDuel.active || backend.BotDuel.totalNotes > 0)
+		{
+			// DIKKAT: tick() her karede cagrilir; totalNotes 0 ise bot hic
+			// ilerlemez ve skor 0'da kalir -> "bot oynamiyor gibi".
+			if(backend.BotDuel.totalNotes <= 0)
+				backend.BotDuel.reset(countPlayerNotes());
+			backend.BotDuel.tick(songHits);
+			shown = backend.BotDuel.score;
+			name = 'BOT (' + backend.BotDuel.label(backend.BotDuel.difficulty) + ')';
+			if(backend.BotDuel.done) name = 'BOT BITTI';
+		}
 
 		if(rivalTxt != null)
 		{
-			rivalTxt.text = name + '  ' + shown;
+			var tag:String = (backend.Matchmaking.roomCode != null) ? 'ONLINE VS' : 'BOT VS';
+			rivalTxt.text = '[' + tag + '] ' + name + '  ' + shown;
 			// Oyuncu onde mi? Renk bunu anlatsin.
 			rivalTxt.color = (songScore >= shown) ? 0xFF8CFF8C : 0xFFFF7A7A;
 		}

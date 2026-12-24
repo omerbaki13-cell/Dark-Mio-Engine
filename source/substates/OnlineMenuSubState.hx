@@ -408,6 +408,22 @@ class OnlineMenuSubState extends MusicBeatSubstate
 		// Karakter: sen BF'sin, karsi taraf secili karakter olacak
 		if(charIdx >= VS_CHARS.length) charIdx = 0;
 		setChar.text = 'KARAKTERİN: bf     vs     RAKİP: ' + VS_CHARS[charIdx];
+
+		// KONUK: host'un sectigi sarkiyi/zorlugu gorur, degistiremez.
+		// "Bekleniyor" gostergesi sart; yoksa ekran donuk sanilir.
+		if(Matchmaking.roomCode != null && !Matchmaking.isHost)
+		{
+			if(Matchmaking.song != null)
+			{
+				setSong.text = 'ŞARKI:  ' + Matchmaking.song + '   (host seçti)';
+				setDiff.text = 'ZORLUK:  ' + backend.Difficulty.getString(Matchmaking.diff, true);
+			}
+			else
+			{
+				setSong.text = 'ŞARKI:  host bekleniyor...';
+				setDiff.text = 'ZORLUK:  host bekleniyor...';
+			}
+		}
 	}
 
 	// ===============================================================
@@ -621,14 +637,20 @@ class OnlineMenuSubState extends MusicBeatSubstate
 			var dl:Array<String> = backend.Difficulty.defaultList;
 			if(dl == null || dl.length == 0) dl = ['Normal'];
 
-			if(touched(setSong))
+			// AYARLARI SADECE ODAYI KURAN YAPAR.
+			// Kullanici: "ayarlari sadece odayi kuran ayarlayabilsin".
+			// Konukta sarki/zorluk satirlari DOKUNULAMAZ (sunucu zaten
+			// konugun song/diff gonderimini yok sayiyor; bu ikinci kat).
+			var canEdit:Bool = (Matchmaking.roomCode == null) || Matchmaking.isHost;
+
+			if(canEdit && touched(setSong))
 			{
 				sound('scrollMenu');
 				songIdx = (songIdx + 1) % Std.int(Math.max(1, songNames.length));
 				refreshSetup();
 				lock = 0.06;
 			}
-			else if(touched(setDiff))
+			else if(canEdit && touched(setDiff))
 			{
 				sound('scrollMenu');
 				diffIdx = (diffIdx + 1) % Std.int(Math.max(1, dl.length));
@@ -657,7 +679,9 @@ class OnlineMenuSubState extends MusicBeatSubstate
 					// iki taraf da hazir isareti gonderir. Ikisi hazir olunca
 					// sunucu start_at verir -> AYNI sarki oynanir.
 					var myOpp:String = VS_CHARS[charIdx];
-					backend.BotDuel.setOpponent(myOpp);
+					// ONLINE'da bu karakter SENIN avatarın; karsi cihaz onu
+					// SOL tarafta gorur. Bu yuzden yerel BotDuel'e YAZILMAZ
+					// (yazilirsa kendi karakterin rakibe atanir).
 					if(Matchmaking.isHost)
 						Matchmaking.sendConfig(songNames[songIdx], diffIdx, myOpp);
 					else

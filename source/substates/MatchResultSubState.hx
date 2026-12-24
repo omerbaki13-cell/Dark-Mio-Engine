@@ -121,6 +121,11 @@ class MatchResultSubState extends MusicBeatSubstate
 	{
 		super.close();
 		FlxG.sound.play(Paths.sound('confirmMenu'));
+		// ONEMLI: odadan CIK. Cikmazsak roomCode kalici olur; bir sonraki
+		// oyun "online mac" sanilir ve rakibin skoru eski odadan gelir
+		// (kullanici: "diger cihaz oynayamiyo, freeplayde oynaniyo gibi").
+		try { backend.Matchmaking.leave(); } catch(e:Dynamic) {}
+		try { backend.BotDuel.resetSession(); } catch(e:Dynamic) {}
 		// Sonuc ekrani kapandiginda ana menuye don
 		MusicBeatState.switchState(new states.MainMenuState());
 	}

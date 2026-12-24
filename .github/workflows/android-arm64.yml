@@ -333,6 +333,9 @@ jobs:
               "RAKİP: ",                     # v4: karsi taraf karakteri
               "ÇARPAN: ",                    # v4: isabete gore carpan
               "%70 altı",                    # v4: carpan tablosu
+              "(host seçti)",                # v5: konuk ayarlari degistiremez
+              "host bekleniyor...",          # v5: konuk bekleme gostergesi
+              "ONLINE VS",                   # v5: mod etiketi
           ]
 
           blob = bytearray()
