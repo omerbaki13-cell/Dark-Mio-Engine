@@ -130,7 +130,12 @@
 
 	<!-- Disable Discord IO Thread -->
 	<haxedef name="DISCORD_DISABLE_IO_THREAD" if="hxdiscord_rpc" />
-	<haxedef name="HXCPP_ARM64" />
+	<!-- HXCPP_ARM64 yalniz ARM hedeflerinde: kosulsuz tanim, native Windows
+	     (x64/MSVC) derlemesini de ARM64 toolchain'e cevirip x64 lua51.lib ile
+	     LNK4272/LNK2019 link hatarina yol aciyordu. Mac arm64 ve Android
+	     workflow'lari ayrica -D HXCPP_ARM64 geciyor; buradaki kosul onlar
+	     icin de tanimi korur. -->
+	<haxedef name="HXCPP_ARM64" if="android || mac || ios" />
         <architecture name="x86_64" />
         <haxedef name="NO_PRECOMPILED_HEADERS" if="linux" />
 
