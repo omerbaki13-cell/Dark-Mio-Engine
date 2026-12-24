@@ -1,63 +1,109 @@
+# ============================================================================
+# iOS Build (HIZLI) - imzasız IPA, tmp cache'li
+#
+# Bu dosya eski iOS workflow'unun üzerine yazıldı; akış aynı
+# (lime build ios -final -nosign -D officialBuild -> Payload zip -> IPA)
+# ama artık Windows/macOS ile aynı tmp cache düzenini kullanıyor:
+# kütüphaneler + hxcpp önbelleği + export obj'leri $RUNNER_TEMP (tmp)
+# altında cache'lenir (.github/actions/haxe-setup), nihai build klasörü
+# her seferinde silinir, .app tazeliği doğrulanır, IPA tmp/dist'e yazılır.
+# İlk derleme uzun (~15-25 dk), sonrakiler genelde 3-6 dk.
+#
+# IPA imzalıdır değil: -nosign ile üretilir, cihaza kurabilmek için
+# AltStore/SideStore/TrollStore gibi bir araçla kendi imzanla imzalaman
+# gerekir (eskisi gibi). Açıklama: docs/CI_BUILD.md
+# ============================================================================
 name: iOS Build
 
 on:
   workflow_dispatch:
+    inputs:
+      official_build:
+        description: "officialBuild (videolar + tam oyun dosyaları)"
+        type: boolean
+        default: true
+      full_clean:
+        description: "Her şeyi silip sıfırdan kur/derle (cache'i bypass et)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HAXE_VERSION: "4.3.6"
+
 jobs:
   build:
+    name: iOS (IPA, imzasız)
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Haxe
-        uses: krdlab/setup-haxe@master
+      - uses: krdlab/setup-haxe@v1
         with:
-          haxe-version: 4.3.6
+          haxe-version: ${{ env.HAXE_VERSION }}
 
-      - name: Configure Haxelib
-        run: |
-          mkdir -p ~/haxelib
-          haxelib setup ~/haxelib
-
-      - name: Haxelib cache
-        id: cache-haxelib
-        uses: actions/cache@v4
+      - name: Haxe + tmp cache kurulumu
+        uses: ./.github/actions/haxe-setup
         with:
-          path: |
-            ~/haxelib
-            ~/.lime
-          key: haxelib-macOS-4.3.6-${{ hashFiles('setup/unix.sh', 'Project.xml') }}
+          target: ios
+          arch: arm64
+          obj-path: export/release/ios/obj
+          full-clean: ${{ inputs.full_clean }}
 
-      - name: Install Libraries
-        if: steps.cache-haxelib.outputs.cache-hit != 'true'
-        run: sh ./setup/unix.sh
-
-      - name: Build iOS app
-        run: haxelib run lime build ios -final -nosign -D officialBuild
-
-      - name: Package unsigned IPA
+      # Nihai Xcode build klasörü silinir (obj/ cache'i ayrıdır);
+      # böylece eski .app'in tazeymiş gibi paketlenmesi imkânsızlaşır.
+      - name: Eski çıktıyı temizle
         shell: bash
         run: |
+          set -euo pipefail
+          rm -rf export/release/ios/build
+          touch "$RUNNER_TEMP_UNIX/build-start.marker"
+          ls export/release/ios/obj >/dev/null 2>&1 && echo "obj cache geri yüklendi" || echo "obj cache yok, sıfırdan derlenecek"
+
+      - name: Derle (iOS, final, imzasız)
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA=""
+          if [ "${{ inputs.official_build }}" = "true" ]; then EXTRA="-D officialBuild"; fi
+          haxelib run lime build ios -final -nosign $EXTRA
+
+      - name: Tazelik kontrolü + IPA paketle (tmp/dist)
+        shell: bash
+        run: |
+          set -euo pipefail
           app_path="$(find export/release/ios/build/Release-iphoneos -maxdepth 1 -type d -name '*.app' -print -quit)"
-          if [[ -z "$app_path" ]]; then
-            echo "iOS .app bundle was not produced."
+          if [ -z "$app_path" ]; then
+            echo "::error::iOS .app bundle üretilmedi."
+            find export/release/ios -maxdepth 4 -type d | head -n 50 || true
             exit 1
           fi
+          fresh="$(find "$app_path" -type f -newer "$RUNNER_TEMP_UNIX/build-start.marker" | head -n 1)"
+          if [ -z "$fresh" ]; then
+            echo "::error::.app içinde taze dosya yok - bayat cache şüphesi! full_clean ile tekrar dene."
+            exit 1
+          fi
+          echo "Taze app: $app_path"
           app_name="$(basename "$app_path" .app)"
-          ipa_dir="$GITHUB_WORKSPACE/export/release/ios"
-          temp_dir="$(mktemp -d)"
+          mkdir -p "$DIST_DIR"
+          temp_dir="$(mktemp -d "$RUNNER_TEMP_UNIX/ios-pkg.XXXXXX")"
           trap 'rm -rf "$temp_dir"' EXIT
-          mkdir -p "$temp_dir/Payload" "$ipa_dir"
+          mkdir -p "$temp_dir/Payload"
           cp -R "$app_path" "$temp_dir/Payload/"
-          (cd "$temp_dir" && zip -qry "$ipa_dir/$app_name.ipa" Payload)
+          (cd "$temp_dir" && zip -qry "$DIST_DIR/$app_name.ipa" Payload)
+          ls -lh "$DIST_DIR"
 
-      - name: Upload IPA
+      - name: Artifact yükle (IPA)
         uses: actions/upload-artifact@v4
         with:
           name: Mio-Engine-iOS
-          path: export/release/ios/*.ipa
+          path: ${{ runner.temp }}/dist/*.ipa
           if-no-files-found: error
+          retention-days: 14

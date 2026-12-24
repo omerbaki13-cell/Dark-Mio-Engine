@@ -1,0 +1,104 @@
+# ============================================================================
+# macOS Build (HIZLI) - tmp cache'li
+#
+# Windows workflow'unun aynısı: kütüphaneler + hxcpp önbelleği + export
+# obj'leri $RUNNER_TEMP (tmp) altında cache'lenir (.github/actions/haxe-setup),
+# bin/ her seferinde silinir, .app tazeliği doğrulanır, paket tmp/dist'e yazılır.
+# İlk derleme uzun (~15-25 dk), sonrakiler genelde 3-6 dk.
+# Not: macos-15 runner'ları Apple Silicon; x86_64 de aynı runner'dan
+# cross-compile edilir. Açıklama: docs/CI_BUILD.md
+# ============================================================================
+name: macOS Build (fast)
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "Mimari"
+        type: choice
+        options: [arm64, x86_64]
+        default: arm64
+      official_build:
+        description: "officialBuild (videolar + tam oyun dosyaları)"
+        type: boolean
+        default: false
+      full_clean:
+        description: "Her şeyi silip sıfırdan kur/derle (cache'i bypass et)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-build-${{ github.ref }}-${{ inputs.arch }}
+  cancel-in-progress: true
+
+env:
+  HAXE_VERSION: "4.3.6"
+
+jobs:
+  build:
+    name: macOS ${{ inputs.arch }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Haxe + tmp cache kurulumu
+        uses: ./.github/actions/haxe-setup
+        with:
+          target: mac
+          arch: ${{ inputs.arch }}
+          obj-path: export/release/macos/obj
+          full-clean: ${{ inputs.full_clean }}
+
+      - name: Eski çıktıyı temizle
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf export/release/macos/bin
+          touch "$RUNNER_TEMP_UNIX/build-start.marker"
+          ls export/release/macos/obj >/dev/null 2>&1 && echo "obj cache geri yüklendi" || echo "obj cache yok, sıfırdan derlenecek"
+
+      - name: Derle (macOS, release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ inputs.arch }}" in
+            arm64)  BUILD_ARGS="mac -arm64 -release -D HXCPP_ARM64" ;;
+            x86_64) BUILD_ARGS="mac -64 -release -D HXCPP_M64" ;;
+            *) echo "Bilinmeyen arch: ${{ inputs.arch }}"; exit 1 ;;
+          esac
+          EXTRA=""
+          if [ "${{ inputs.official_build }}" = "true" ]; then EXTRA="-D officialBuild"; fi
+          echo "lime build $BUILD_ARGS $EXTRA"
+          haxelib run lime build $BUILD_ARGS $EXTRA
+
+      - name: Tazelik kontrolü + zip (tmp/dist)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find export/release/macos/bin -maxdepth 1 -type d -name '*.app' -newer "$RUNNER_TEMP_UNIX/build-start.marker" | head -n 1)"
+          if [ -z "$APP" ]; then
+            echo "::error::Taze .app bulunamadı - bayat cache şüphesi! full_clean ile tekrar dene."
+            ls -la export/release/macos/bin/ || true
+            exit 1
+          fi
+          echo "Taze app: $APP"
+          mkdir -p "$DIST_DIR"
+          # ditto: .app için olması gereken izin/metadata koruyarak zip'ler
+          ditto -c -k --keepParent "$APP" "$DIST_DIR/Mio-Engine-macos-${{ inputs.arch }}.zip"
+          ls -lh "$DIST_DIR"
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mio-Engine-macos-${{ inputs.arch }}
+          path: ${{ runner.temp }}/dist/*.zip
+          if-no-files-found: error
+          retention-days: 14

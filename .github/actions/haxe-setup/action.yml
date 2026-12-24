@@ -1,0 +1,139 @@
+name: Haxe + hızlı cache kurulumu
+description: >
+  haxelib'leri, lime yapılandırmasını, hxcpp derleme önbelleğini ve
+  export/<hedef>/obj ara çıktılarını $RUNNER_TEMP (tmp) altından
+  actions/cache ile geri yükler. Cache tam isabetse kütüphane kurulumu
+  tamamen atlanır; isabet yoksa .github/haxe-libs.sh çalışır.
+  Ayrıntı: docs/CI_BUILD.md
+
+inputs:
+  target:
+    description: "lime hedefi: windows | mac | ios"
+    required: true
+  arch:
+    description: "Cache anahtarı için mimari etiketi (or. x64, arm64, x86_64)"
+    required: false
+    default: x64
+  obj-path:
+    description: "Önbelleğe alınacak export obj klasörü (çalışma alanına göre)"
+    required: true
+  full-clean:
+    description: "true ise geri yüklenen her şey silinir, sıfırdan kurulur/derlenir"
+    required: false
+    default: "false"
+
+outputs:
+  haxelib-cache-hit:
+    description: "'true' ise kütüphane cache'i tam isabetle geri yüklendi"
+    value: ${{ steps.cache-haxelib.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # -- tmp yolları -------------------------------------------------------
+    # Her şey $RUNNER_TEMP altında: <tmp>/haxelib, <tmp>/hxcpp-cache,
+    # <tmp>/dist. Windows'ta git-bash yolu (/d/a/_temp/...) kullanılır;
+    # MSYS, bu yolu haxelib/lime gibi .exe'lere argüman verirken
+    # Windows yoluna çevirir. pwsh adımları $env:RUNNER_TEMP kullanır.
+    - name: tmp yollarını ayarla
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${RUNNER_OS:-}" = "Windows" ] && command -v cygpath >/dev/null 2>&1; then
+          RT="$(cygpath -u "$RUNNER_TEMP")"
+        else
+          RT="$RUNNER_TEMP"
+        fi
+        mkdir -p "$RT/haxelib" "$RT/hxcpp-cache" "$RT/dist"
+        {
+          echo "RUNNER_TEMP_UNIX=$RT"
+          echo "HAXELIB_PATH=$RT/haxelib"
+          echo "HXCPP_COMPILE_CACHE=$RT/hxcpp-cache"
+          echo "DIST_DIR=$RT/dist"
+        } >> "$GITHUB_ENV"
+        echo "HAXELIB_PATH=$RT/haxelib"
+        echo "HXCPP_COMPILE_CACHE=$RT/hxcpp-cache"
+
+    # -- 1) Kütüphaneler (en büyük kazanç: ~10 dk kurulum atlanır) ----------
+    # Anahtar: hedef+mimari+OS+Haxe sürümü+kütüphane listesi hash'i.
+    # Liste değişirse yeni anahtar üretilir; restore-keys eski cache'i
+    # getirir, kurulum script'i farkı --always ile kapatır.
+    - name: Kütüphane önbelleği (haxelib + lime config)
+      id: cache-haxelib
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ runner.temp }}/haxelib
+          ~/.lime
+        key: haxelib-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-haxe4.3.6-${{ hashFiles('.github/haxe-libs.sh') }}
+        restore-keys: |
+          haxelib-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-haxe4.3.6-
+
+    # -- 2) hxcpp derleme önbelleği (tmp) ------------------------------------
+    # HXCPP_COMPILE_CACHE: hxcpp, her .cpp'yi içerik hash'iyle anahtarlayıp
+    # /tmp altındaki bu klasöre yazar. İçerik adresli olduğu için KISMİ
+    # restore bile güvenlidir (bayat obje dönemez), C++ derleme süresinin
+    # büyük kısmını siler.
+    - name: hxcpp derleme önbelleği (tmp)
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/hxcpp-cache
+        key: hxcpp-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-${{ hashFiles('Project.xml', '.github/haxe-libs.sh') }}
+        restore-keys: |
+          hxcpp-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-
+
+    # -- 3) export obj ara çıktıları (SADECE obj, bin/ hariç) ----------------
+    # Eski windows.yml'nin hatası: export/ klasörünün TÜMÜ cache'leniyordu;
+    # bin/ de geri gelince lime/hxcpp hiçbir şeyi yeniden derlemeden eski
+    # çıktıyı "başarılı" gibi yayınlıyordu (bkz android-arm64.yml notu).
+    # Burada bin/ HARİÇ sadece obj/ cache'lenir; workflow'lar derlemeden
+    # önce bin/'i ayrıca siler ve çıktı tazeliğini marker ile doğrular.
+    - name: export obj önbelleği
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.obj-path }}
+        key: export-obj-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-${{ hashFiles('Project.xml', 'source/**') }}
+        restore-keys: |
+          export-obj-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-
+
+    # -- full-clean: geri yüklenen her şeyi at -------------------------------
+    - name: Tam temizlik istendi, cache'ler siliniyor
+      if: inputs.full-clean == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        rm -rf "$HAXELIB_PATH" "$HXCPP_COMPILE_CACHE" "${{ inputs.obj-path }}"
+        mkdir -p "$HAXELIB_PATH" "$HXCPP_COMPILE_CACHE"
+
+    # -- haxelib kaydı her koşuda tazelenir (restore'da yol değişmiş olabilir)
+    - name: haxelib kaydı
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$HAXELIB_PATH"
+        haxelib setup "$HAXELIB_PATH"
+
+    # -- Kütüphaneleri kur (sadece cache miss ise) ---------------------------
+    # Kısmi restore'da script, pin'li listeyi --always/yeniden-clone ile
+    # uygular; bayat kütüphane kalmaz.
+    - name: Haxe kütüphaneleri
+      if: steps.cache-haxelib.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash .github/haxe-libs.sh
+
+    # -- hxcpp araçları + lime ayarları (sadece ilk kurulumda) ---------------
+    - name: hxcpp araçları ve lime kurulumu
+      if: steps.cache-haxelib.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml
+        haxelib run lime setup -y
+
+    - name: Özet
+      shell: bash
+      run: |
+        echo "target=${{ inputs.target }} arch=${{ inputs.arch }}"
+        echo "haxelib cache-hit=${{ steps.cache-haxelib.outputs.cache-hit }}"
+        echo "HAXELIB_PATH=$HAXELIB_PATH"
+        echo "HXCPP_COMPILE_CACHE=$HXCPP_COMPILE_CACHE"

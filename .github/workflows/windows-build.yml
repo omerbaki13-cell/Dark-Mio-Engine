@@ -1,0 +1,98 @@
+# ============================================================================
+# Windows Build (HIZLI) - native MSVC, tmp cache'li
+#
+# Eski windows.yml (ubuntu + MinGW cross-compile, export/ cache'li) yerine
+# bunu kullan. Farklar:
+#   * windows-2022 runner'ında NATIVE derleme (MSVC); hxvlc/luajit gibi
+#     Windows kütüphaneleri mingw yerine doğru toolchain ile derlenir.
+#   * Kütüphaneler + hxcpp önbelleği + export obj'leri $RUNNER_TEMP (tmp)
+#     altında cache'lenir (.github/actions/haxe-setup). İlk derleme uzun
+#     (~15-25 dk), sonrakiler genelde 3-6 dk sürer.
+#   * export/ TÜMÜ cache'lenmez (bayat çıktı bug'ı); sadece obj/ cache'lenir,
+#     bin/ her derlemede silinir, .exe tazeliği doğrulanır.
+#   * Paket (zip) tmp/dist altına yazılır, oradan artifact yüklenir.
+# Açıklama: docs/CI_BUILD.md
+# ============================================================================
+name: Windows Build (fast)
+
+on:
+  workflow_dispatch:
+    inputs:
+      official_build:
+        description: "officialBuild (videolar + tam oyun dosyaları)"
+        type: boolean
+        default: false
+      full_clean:
+        description: "Her şeyi silip sıfırdan kur/derle (cache'i bypass et)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HAXE_VERSION: "4.3.6"
+
+jobs:
+  build:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Haxe + tmp cache kurulumu
+        uses: ./.github/actions/haxe-setup
+        with:
+          target: windows
+          arch: x64
+          obj-path: export/release/windows/obj
+          full-clean: ${{ inputs.full_clean }}
+
+      # Bayat çıktıyı imkânsız yap: nihai bin/ silinir, marker konur.
+      # obj/ cache'den gelse bile link adımı bin/ olmadığı için çalışmak
+      # zorunda; tazelik de marker ile aşağıda doğrulanır.
+      - name: Eski çıktıyı temizle
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf export/release/windows/bin
+          touch "$RUNNER_TEMP_UNIX/build-start.marker"
+          ls export/release/windows/obj >/dev/null 2>&1 && echo "obj cache geri yüklendi" || echo "obj cache yok, sıfırdan derlenecek"
+
+      - name: Derle (Windows x64, MSVC, release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA=""
+          if [ "${{ inputs.official_build }}" = "true" ]; then EXTRA="-D officialBuild"; fi
+          haxelib run lime build windows -release $EXTRA
+
+      - name: Tazelik kontrolü + zip (tmp/dist)
+        shell: pwsh
+        run: |
+          $marker = (Get-Item "$env:RUNNER_TEMP\build-start.marker").LastWriteTime
+          $exe = Get-ChildItem export\release\windows\bin -Recurse -Filter *.exe |
+                 Where-Object { $_.LastWriteTime -gt $marker } | Select-Object -First 1
+          if (-not $exe) { throw "Taze .exe bulunamadı - bayat cache şüphesi! full_clean ile tekrar dene." }
+          Write-Host "Taze exe: $($exe.FullName) ($($exe.LastWriteTime))"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\dist" | Out-Null
+          Compress-Archive -Path "export\release\windows\bin\*" `
+            -DestinationPath "$env:RUNNER_TEMP\dist\Mio-Engine-windows-x64.zip" -Force
+          Get-Item "$env:RUNNER_TEMP\dist\Mio-Engine-windows-x64.zip" | Format-List Name, Length
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mio-Engine-windows-x64
+          path: ${{ runner.temp }}/dist/*.zip
+          if-no-files-found: error
+          retention-days: 14

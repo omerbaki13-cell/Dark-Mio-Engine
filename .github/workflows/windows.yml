@@ -1,3 +1,5 @@
+# NOT: Bu eski workflow (ubuntu + MinGW cross-compile, export/ cache'li ve
+# bayat cikti riski var). Yeni hizli surum: windows-build.yml - bkz docs/CI_BUILD.md
 name: Windows Build (MinGW)
 
 on:
