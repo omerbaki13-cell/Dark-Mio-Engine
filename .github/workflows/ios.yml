@@ -1,3 +1,5 @@
+# NOT: Bu eski workflow eksik kutuphane listesiyle calismaz. Yeni hizli
+# surum: ios-build.yml (bkz docs/CI_BUILD.md)
 name: iOS Build (IPA)
 on:
   workflow_dispatch:

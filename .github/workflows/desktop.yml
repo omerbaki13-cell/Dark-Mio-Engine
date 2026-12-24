@@ -1,3 +1,6 @@
+# NOT: Bu eski workflow eksik kutuphane listesiyle her seferinde sifirdan
+# kurulum yapar. Yeni hizli surumler: windows-build.yml / macos-build.yml
+# (bkz docs/CI_BUILD.md)
 name: Desktop Build (Win/Linux/Mac)
 on:
   workflow_dispatch:
