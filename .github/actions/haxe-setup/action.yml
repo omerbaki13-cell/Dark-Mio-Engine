@@ -55,6 +55,8 @@ runs:
         echo "HXCPP_COMPILE_CACHE=$RT/hxcpp-cache"
 
     # -- 1) Kütüphaneler (en büyük kazanç: ~10 dk kurulum atlanır) ----------
+    # v2 notu: v1 Windows cache'i ARM64 ndll'leriyle zehirlenmişti
+    # (HXCPP_ARM64 yüzünden) - anahtarlar bilerek v2'ye alındı.
     # Anahtar: hedef+mimari+OS+Haxe sürümü+kütüphane listesi hash'i.
     # Liste değişirse yeni anahtar üretilir; restore-keys eski cache'i
     # getirir, kurulum script'i farkı --always ile kapatır.
@@ -65,9 +67,9 @@ runs:
         path: |
           ${{ runner.temp }}/haxelib
           ~/.lime
-        key: haxelib-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-haxe4.3.6-${{ hashFiles('.github/haxe-libs.sh') }}
+        key: haxelib-v2-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-haxe4.3.6-${{ hashFiles('.github/haxe-libs.sh') }}
         restore-keys: |
-          haxelib-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-haxe4.3.6-
+          haxelib-v2-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-haxe4.3.6-
 
     # -- 2) hxcpp derleme önbelleği (tmp) ------------------------------------
     # HXCPP_COMPILE_CACHE: hxcpp, her .cpp'yi içerik hash'iyle anahtarlayıp
@@ -78,9 +80,9 @@ runs:
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/hxcpp-cache
-        key: hxcpp-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-${{ hashFiles('Project.xml', '.github/haxe-libs.sh') }}
+        key: hxcpp-v2-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-${{ hashFiles('Project.xml', '.github/haxe-libs.sh') }}
         restore-keys: |
-          hxcpp-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-
+          hxcpp-v2-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-
 
     # -- 3) export obj ara çıktıları (SADECE obj, bin/ hariç) ----------------
     # Eski windows.yml'nin hatası: export/ klasörünün TÜMÜ cache'leniyordu;
@@ -92,9 +94,9 @@ runs:
       uses: actions/cache@v4
       with:
         path: ${{ inputs.obj-path }}
-        key: export-obj-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-${{ hashFiles('Project.xml', 'source/**') }}
+        key: export-obj-v2-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-${{ hashFiles('Project.xml', 'source/**') }}
         restore-keys: |
-          export-obj-v1-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-
+          export-obj-v2-${{ inputs.target }}-${{ inputs.arch }}-${{ runner.os }}-
 
     # -- full-clean: geri yüklenen her şeyi at -------------------------------
     - name: Tam temizlik istendi, cache'ler siliniyor
@@ -117,13 +119,13 @@ runs:
     # Kısmi restore'da script, pin'li listeyi --always/yeniden-clone ile
     # uygular; bayat kütüphane kalmaz.
     - name: Haxe kütüphaneleri
-      if: steps.cache-haxelib.outputs.cache-hit != 'true'
+      if: inputs.full-clean == 'true' || steps.cache-haxelib.outputs.cache-hit != 'true'
       shell: bash
       run: bash .github/haxe-libs.sh
 
     # -- hxcpp araçları + lime ayarları (sadece ilk kurulumda) ---------------
     - name: hxcpp araçları ve lime kurulumu
-      if: steps.cache-haxelib.outputs.cache-hit != 'true'
+      if: inputs.full-clean == 'true' || steps.cache-haxelib.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail

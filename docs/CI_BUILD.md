@@ -74,6 +74,9 @@ Yeni düzende:
 - GitHub cache kotası repo başına 10 GB'dir; üç hedefin cache'i bunu doldurursa
   en eski cache otomatik düşer (sonraki koşu sadece bir kez yavaş olur). Artifact'lar
   14 gün saklanır.
+- Windows'ta `LNK4272: library machine type 'x64' conflicts with target machine type 'ARM64'`
+  görürsen sebep `HXCPP_ARM64`'tür; tanım artık sadece `android || mac || ios` için geçerli
+  (`Project.xml`). Eski ARM64 cache'leri anahtarlar v2'ye alındığı için kullanılmaz.
 - Sorun çıkarsa ilk bakılacak yerler: koşudaki `Haxe + tmp cache kurulumu` adımının
   özeti (`cache-hit=...`), `full_clean` ile tekrar deneme, ve
   *Settings → Actions → Caches* üzerinden ilgili cache'i silme.
